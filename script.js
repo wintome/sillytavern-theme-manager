@@ -10,7 +10,7 @@
 
         if (originalSelect && updateButton && saveAsButton && window.SillyTavern?.getContext && !document.querySelector('#theme-manager-panel')) {
             tmBootStarted = true;
-            console.log("美化管理器（三改全屏画廊版） v1.1.0: 初始化...");
+            console.log("美化管理器（小Y四改版） v1.2.1: 初始化...");
             clearInterval(initInterval);
 
             try {
@@ -3753,19 +3753,6 @@ html[data-tm-opaque-panels="1"] body .swal2-popup {
                     </div>`;
                 managerPanel.style.display = 'none';
                 originalContainer.appendChild(managerPanel);
-
-                // 在顶部用户设置中只保留一个小巧的快捷打开按钮，不占地方
-                if (!document.getElementById('tm-open-from-settings-btn')) {
-                    const openBtn = document.createElement('button');
-                    openBtn.id = 'tm-open-from-settings-btn';
-                    openBtn.type = 'button';
-                    openBtn.className = 'menu_button';
-                    openBtn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 0-5H13a1.5 1.5 0 0 1 0-3h3.2A4.8 4.8 0 0 0 21 8.2C21 5.3 17 3 12 3Z"/><circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none"/><circle cx="10.5" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="16.8" cy="10.5" r="1" fill="currentColor" stroke="none"/></svg><span>打开美化管理器</span>';
-                    openBtn.addEventListener('click', () => {
-                        if (typeof window.__tmFsOpen === 'function') window.__tmFsOpen();
-                    });
-                    originalContainer.appendChild(openBtn);
-                }
                 
                 const header = managerPanel.querySelector('#theme-manager-header');
                 const content = managerPanel.querySelector('#theme-manager-content');
@@ -6268,6 +6255,11 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         if (!autoCapturePreview || isCapturingPreview || document.hidden) return;
                         if (getCurrentActiveThemeName() !== targetThemeName) return;
                         if (themesWithPreviewImage.has(targetThemeName)) return;
+                        const fsElForAuto = document.getElementById('tm-fs-root');
+                        if (fsElForAuto && !fsElForAuto.hidden) {
+                            window.__tmDeferredAutoCaptureTheme = targetThemeName;
+                            return;
+                        }
 
                         // 若当前还在酒馆欢迎页（无聊天消息框 .mes），暂不抓拍，等点进聊天出现真实消息框后再自动拍
                         if (!pickTargetMessagesForCapture().primaryMes) return;
@@ -8086,16 +8078,30 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
                     grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
                     list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1" fill="currentColor" stroke="none"/></svg>',
+                    user: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a4.5 4.5 0 1 0-4.5-4.5A4.5 4.5 0 0 0 12 12Zm0 2.2c-4.2 0-7.6 2.1-7.6 4.8a1 1 0 0 0 1 1h13.2a1 1 0 0 0 1-1c0-2.7-3.4-4.8-7.6-4.8Z"/></svg>',
+                    userCircle: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm0 3.5a3.3 3.3 0 1 1-3.3 3.3A3.3 3.3 0 0 1 12 5.5Zm0 14a7.6 7.6 0 0 1-5.8-2.7c.1-1.9 3.9-3 5.8-3s5.7 1.1 5.8 3A7.6 7.6 0 0 1 12 19.5Z"/></svg>',
+                    eraser: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>',
+                    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>',
                 };
+
+                const TM_AVATAR_META_KEY = 'themeManager_avatarLibraryMeta';
+                const TM_AVATAR_OVERRIDES_KEY = 'themeManager_avatarOverrides';
+                const TM_AVATAR_TARGET_KEY = 'themeManager_avatarApplyTarget';
+                const TM_AVATAR_DB_NAME = 'ThemeManagerAvatarLibrary';
+                const TM_AVATAR_STORE = 'avatars';
 
                 const fsState = {
                     isOpen: false,
+                    activeSection: 'theme', // 'theme' | 'avatar'
                     searchOpen: false,
                     searchQuery: '',
                     activeCategory: '全部',
+                    avatarCategory: '全部',
                     sortMode: loadJSON(TM_FS_SORT_KEY, 'default'), // 'default' | 'fav' | 'name'
                     layoutMode: loadJSON(TM_FS_LAYOUT_KEY, 'grid'), // 'grid' | 'list'
                     batchMode: false,
+                    selectedAvatars: new Set(),
+                    avatarApplyTarget: loadJSON(TM_AVATAR_TARGET_KEY, 'user'), // 'user' | 'char' | 'ask'
                     visibleLimit: TM_FS_PAGE_STEP,
                     renderToken: 0,
                     previewUrls: [],
@@ -8107,6 +8113,577 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     sheetOpen: false,
                     popoverOpen: null,
                 };
+
+                // ===== 头像库存储 (IndexedDB + 元数据双轨同步) =====
+                let avatarDbPromise = null;
+                function openAvatarDB() {
+                    if (avatarDbPromise) return avatarDbPromise;
+                    avatarDbPromise = new Promise((resolve, reject) => {
+                        try {
+                            const req = indexedDB.open(TM_AVATAR_DB_NAME, 1);
+                            req.onupgradeneeded = () => {
+                                const db = req.result;
+                                if (!db.objectStoreNames.contains(TM_AVATAR_STORE)) {
+                                    db.createObjectStore(TM_AVATAR_STORE);
+                                }
+                            };
+                            req.onsuccess = () => resolve(req.result);
+                            req.onerror = () => reject(req.error);
+                        } catch (err) {
+                            reject(err);
+                        }
+                    });
+                    return avatarDbPromise;
+                }
+
+                async function putAvatarBlob(id, blob) {
+                    const db = await openAvatarDB();
+                    return new Promise((resolve, reject) => {
+                        const tx = db.transaction(TM_AVATAR_STORE, 'readwrite');
+                        tx.objectStore(TM_AVATAR_STORE).put(blob, id);
+                        tx.oncomplete = () => resolve();
+                        tx.onerror = () => reject(tx.error);
+                    });
+                }
+
+                async function getAvatarBlob(id) {
+                    try {
+                        const db = await openAvatarDB();
+                        return await new Promise((resolve) => {
+                            const tx = db.transaction(TM_AVATAR_STORE, 'readonly');
+                            const req = tx.objectStore(TM_AVATAR_STORE).get(id);
+                            req.onsuccess = () => resolve(req.result || null);
+                            req.onerror = () => resolve(null);
+                        });
+                    } catch (_) {
+                        return null;
+                    }
+                }
+
+                async function deleteAvatarBlob(id) {
+                    try {
+                        const db = await openAvatarDB();
+                        await new Promise((resolve) => {
+                            const tx = db.transaction(TM_AVATAR_STORE, 'readwrite');
+                            tx.objectStore(TM_AVATAR_STORE).delete(id);
+                            tx.oncomplete = () => resolve();
+                            tx.onerror = () => resolve();
+                        });
+                    } catch (_) {}
+                }
+
+                function getAvatarMetaList() {
+                    const list = loadJSON(TM_AVATAR_META_KEY, []);
+                    return Array.isArray(list) ? list : [];
+                }
+
+                function saveAvatarMetaList(list) {
+                    saveJSON(TM_AVATAR_META_KEY, list);
+                }
+
+                function getAvatarOverrides() {
+                    const obj = loadJSON(TM_AVATAR_OVERRIDES_KEY, { user: '', chars: {} });
+                    if (!obj || typeof obj !== 'object') return { user: '', chars: {} };
+                    if (!obj.chars || typeof obj.chars !== 'object') obj.chars = {};
+                    return obj;
+                }
+
+                function saveAvatarOverrides(obj) {
+                    saveJSON(TM_AVATAR_OVERRIDES_KEY, obj);
+                }
+
+                function getCurrentCharacterKey() {
+                    try {
+                        const ctx = window.SillyTavern?.getContext?.();
+                        if (ctx && ctx.characters && ctx.characterId != null && ctx.characters[ctx.characterId]) {
+                            return ctx.characters[ctx.characterId].avatar || String(ctx.characterId);
+                        }
+                    } catch (_) {}
+                    return '';
+                }
+
+                const liveAvatarUrlCache = new Map(); // id -> objectUrl
+                async function getLiveAvatarUrl(id) {
+                    if (!id) return '';
+                    if (liveAvatarUrlCache.has(id)) return liveAvatarUrlCache.get(id);
+                    const blob = await getAvatarBlob(id);
+                    if (!blob) return '';
+                    const url = URL.createObjectURL(blob);
+                    liveAvatarUrlCache.set(id, url);
+                    return url;
+                }
+
+                async function applyLiveAvatarOverridesToDOM() {
+                    const ov = getAvatarOverrides();
+                    const userUrl = ov.user ? await getLiveAvatarUrl(ov.user) : '';
+                    const charKey = getCurrentCharacterKey();
+                    const charAvatarId = charKey ? (ov.chars[charKey] || '') : '';
+                    const charUrl = charAvatarId ? await getLiveAvatarUrl(charAvatarId) : '';
+
+                    const chatEl = document.getElementById('chat');
+                    if (chatEl) {
+                        chatEl.querySelectorAll('.mes[is_user="true"] .avatar img').forEach(img => {
+                            if (userUrl) {
+                                if (!img.dataset.tmOrigSrc) img.dataset.tmOrigSrc = img.getAttribute('src') || '';
+                                if (img.src !== userUrl) img.src = userUrl;
+                            } else if (img.dataset.tmOrigSrc) {
+                                img.src = img.dataset.tmOrigSrc;
+                                delete img.dataset.tmOrigSrc;
+                            }
+                        });
+                        chatEl.querySelectorAll('.mes[is_user="false"] .avatar img').forEach(img => {
+                            if (charUrl) {
+                                if (!img.dataset.tmOrigSrc) img.dataset.tmOrigSrc = img.getAttribute('src') || '';
+                                if (img.src !== charUrl) img.src = charUrl;
+                            } else if (img.dataset.tmOrigSrc) {
+                                img.src = img.dataset.tmOrigSrc;
+                                delete img.dataset.tmOrigSrc;
+                            }
+                        });
+                    }
+                    const userSelectedImg = document.querySelector('#user_avatar_block .avatar-container.selected img, #persona_description_block .avatar img');
+                    if (userSelectedImg) {
+                        if (userUrl) {
+                            if (!userSelectedImg.dataset.tmOrigSrc) userSelectedImg.dataset.tmOrigSrc = userSelectedImg.getAttribute('src') || '';
+                            if (userSelectedImg.src !== userUrl) userSelectedImg.src = userUrl;
+                        } else if (userSelectedImg.dataset.tmOrigSrc) {
+                            userSelectedImg.src = userSelectedImg.dataset.tmOrigSrc;
+                            delete userSelectedImg.dataset.tmOrigSrc;
+                        }
+                    }
+                }
+
+                let avatarDomSyncTimer = null;
+                function scheduleAvatarDomSync(delay = 80) {
+                    if (avatarDomSyncTimer) clearTimeout(avatarDomSyncTimer);
+                    avatarDomSyncTimer = setTimeout(() => {
+                        avatarDomSyncTimer = null;
+                        applyLiveAvatarOverridesToDOM().catch(() => {});
+                    }, delay);
+                }
+
+                // 监听聊天区新增消息，自动套用生效中的头像覆盖
+                const chatHostForAvatar = document.getElementById('chat');
+                if (chatHostForAvatar && typeof MutationObserver === 'function') {
+                    new MutationObserver(() => {
+                        const ov = getAvatarOverrides();
+                        if (ov.user || Object.keys(ov.chars || {}).length > 0) {
+                            scheduleAvatarDomSync(60);
+                        }
+                    }).observe(chatHostForAvatar, { childList: true, subtree: false });
+                }
+                setTimeout(() => applyLiveAvatarOverridesToDOM().catch(() => {}), 900);
+                try {
+                    const stCtx = window.SillyTavern?.getContext?.();
+                    const stEs = stCtx?.eventSource || window.eventSource;
+                    const stEt = stCtx?.event_types || window.event_types;
+                    if (stEs && stEt) {
+                        const onChatOrMsg = () => {
+                            const ov = getAvatarOverrides();
+                            if (ov.user || Object.keys(ov.chars || {}).length > 0) {
+                                scheduleAvatarDomSync(100);
+                                setTimeout(() => applyLiveAvatarOverridesToDOM().catch(() => {}), 420);
+                            }
+                        };
+                        for (const evKey of ['CHAT_CHANGED', 'MESSAGE_RECEIVED', 'MESSAGE_SENT', 'USER_MESSAGE_RENDERED', 'CHARACTER_MESSAGE_RENDERED']) {
+                            if (stEt[evKey]) stEs.on(stEt[evKey], onChatOrMsg);
+                        }
+                    }
+                } catch (_) {}
+
+                // ===== 头像库导出 / 导入备份 =====
+                const avatarBackupInput = document.createElement('input');
+                avatarBackupInput.type = 'file';
+                avatarBackupInput.accept = '.json,application/json';
+                avatarBackupInput.style.display = 'none';
+                document.body.appendChild(avatarBackupInput);
+
+                async function exportAvatarLibraryBackup() {
+                    const meta = getAvatarMetaList();
+                    if (meta.length === 0) {
+                        toastr.info('头像库目前为空，暂无可导出的头像。');
+                        return;
+                    }
+                    if (typeof showLoader === 'function') showLoader();
+                    try {
+                        const items = [];
+                        for (const m of meta) {
+                            const blob = await getAvatarBlob(m.id);
+                            if (!blob) continue;
+                            const dataUrl = await blobToDataUrl(blob);
+                            items.push({ ...m, dataUrl });
+                        }
+                        const payload = {
+                            format: 'tm-avatar-backup-v1',
+                            exportedAt: new Date().toISOString(),
+                            overrides: getAvatarOverrides(),
+                            items,
+                        };
+                        const outBlob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+                        const url = URL.createObjectURL(outBlob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `avatar-library-backup-${new Date().toISOString().slice(0, 10)}.json`;
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                        setTimeout(() => URL.revokeObjectURL(url), 4000);
+                        toastr.success(`已导出 ${items.length} 张头像备份`);
+                    } catch (err) {
+                        console.warn('[Theme Manager] 导出头像库失败:', err);
+                        toastr.error('导出头像库失败，请重试。');
+                    } finally {
+                        if (typeof hideLoader === 'function') hideLoader();
+                    }
+                }
+
+                avatarBackupInput.addEventListener('change', async (e) => {
+                    const file = e.target.files?.[0];
+                    avatarBackupInput.value = '';
+                    if (!file) return;
+                    if (typeof showLoader === 'function') showLoader();
+                    try {
+                        const text = await file.text();
+                        const parsed = JSON.parse(text);
+                        const items = Array.isArray(parsed?.items) ? parsed.items : [];
+                        if (items.length === 0) {
+                            toastr.warning('备份文件中没有可用的头像数据。');
+                            return;
+                        }
+                        const existing = getAvatarMetaList();
+                        const existingIds = new Set(existing.map(x => x.id));
+                        let restored = 0;
+                        for (const item of items) {
+                            if (!item?.id || !item?.dataUrl) continue;
+                            const blob = await dataUrlToBlob(item.dataUrl);
+                            if (!blob) continue;
+                            await putAvatarBlob(item.id, blob);
+                            if (!existingIds.has(item.id)) {
+                                existing.push({
+                                    id: item.id,
+                                    name: item.name || '未命名头像',
+                                    category: item.category || '未分类',
+                                    createdAt: item.createdAt || Date.now(),
+                                });
+                                existingIds.add(item.id);
+                            }
+                            restored++;
+                        }
+                        saveAvatarMetaList(existing);
+                        if (parsed.overrides && typeof parsed.overrides === 'object') {
+                            const curOv = getAvatarOverrides();
+                            const mergedOv = {
+                                user: curOv.user || parsed.overrides.user || '',
+                                chars: { ...(parsed.overrides.chars || {}), ...(curOv.chars || {}) },
+                            };
+                            saveAvatarOverrides(mergedOv);
+                            await applyLiveAvatarOverridesToDOM();
+                        }
+                        toastr.success(`已导入 ${restored} 张头像`);
+                        renderFullscreenManager();
+                    } catch (err) {
+                        console.warn('[Theme Manager] 导入头像库失败:', err);
+                        toastr.error('导入失败，请确认选择的是头像库备份 JSON 文件。');
+                    } finally {
+                        if (typeof hideLoader === 'function') hideLoader();
+                    }
+                });
+
+                // ===== 点选现有分组 + 新建分组弹窗（告别手机手打） =====
+                function openMoveAvatarsSheet(avatarIds) {
+                    const idSet = new Set(avatarIds || []);
+                    if (idSet.size === 0) return;
+                    const metaList = getAvatarMetaList();
+                    const cats = getAvatarCategories(metaList).filter(c => c.id !== '全部');
+
+                    const pillsHtml = cats.map(c => `
+                        <button type="button" class="tm-fs-pill" data-move-av-cat="${escapeHtml(c.id)}">
+                            <span>${escapeHtml(c.label)}</span>
+                            <span class="tm-fs-pill-cnt">${c.count}</span>
+                        </button>
+                    `).join('');
+
+                    const bodyHtml = `
+                        <div class="tm-fs-section-label">点选已有分组</div>
+                        <div class="tm-fs-pill-wrap">${pillsHtml}</div>
+                        <div class="tm-fs-section-label">或输入新分组名并移入</div>
+                        <div class="tm-fs-inline-create">
+                            <input type="text" id="tm-fs-new-av-cat-input" class="tm-fs-search-input" placeholder="输入新分组名称..." autocomplete="off">
+                            <button type="button" id="tm-fs-new-av-cat-btn" class="tm-fs-primary-btn">新建并移入</button>
+                        </div>
+                    `;
+                    openFsSheet('移动头像到分组', `已选 ${idSet.size} 张头像`, bodyHtml, (sheet) => {
+                        const applyMove = (targetCat) => {
+                            const clean = (targetCat || '').trim() || '未分类';
+                            const list = getAvatarMetaList();
+                            list.forEach(item => {
+                                if (idSet.has(item.id)) item.category = clean;
+                            });
+                            saveAvatarMetaList(list);
+                            closeFsSheet();
+                            fsState.batchMode = false;
+                            fsState.selectedAvatars.clear();
+                            toastr.success(`已移入分组「${clean}」`);
+                            renderFullscreenManager();
+                        };
+                        sheet.addEventListener('click', (e) => {
+                            const pill = e.target.closest('[data-move-av-cat]');
+                            if (pill) {
+                                applyMove(pill.dataset.moveAvCat);
+                                return;
+                            }
+                            if (e.target.closest('#tm-fs-new-av-cat-btn')) {
+                                const inp = sheet.querySelector('#tm-fs-new-av-cat-input');
+                                const val = (inp?.value || '').trim();
+                                if (!val) {
+                                    toastr.warning('请输入新的分组名称。');
+                                    return;
+                                }
+                                applyMove(val);
+                            }
+                        });
+                    });
+                }
+
+                async function applyAvatarById(avatarId, target) {
+                    const ov = getAvatarOverrides();
+                    if (target === 'char') {
+                        const charKey = getCurrentCharacterKey();
+                        if (!charKey) {
+                            toastr.warning('请先进入一个角色聊天，再应用为角色头像。');
+                            return;
+                        }
+                        ov.chars[charKey] = avatarId;
+                        saveAvatarOverrides(ov);
+                        await applyLiveAvatarOverridesToDOM();
+                        toastr.success('已应用为当前角色头像');
+                    } else {
+                        ov.user = avatarId;
+                        saveAvatarOverrides(ov);
+                        await applyLiveAvatarOverridesToDOM();
+                        toastr.success('已应用为用户头像');
+                    }
+                    renderFullscreenManager();
+                }
+
+                async function clearCurrentAvatarOverride() {
+                    const ov = getAvatarOverrides();
+                    const charKey = getCurrentCharacterKey();
+                    if (fsState.avatarApplyTarget === 'char' && charKey) {
+                        delete ov.chars[charKey];
+                        saveAvatarOverrides(ov);
+                        await applyLiveAvatarOverridesToDOM();
+                        toastr.info('已恢复当前角色默认头像');
+                    } else {
+                        ov.user = '';
+                        if (charKey && ov.chars[charKey]) delete ov.chars[charKey];
+                        saveAvatarOverrides(ov);
+                        await applyLiveAvatarOverridesToDOM();
+                        toastr.info('已恢复默认头像');
+                    }
+                    renderFullscreenManager();
+                }
+
+                const avatarUploadInput = document.createElement('input');
+                avatarUploadInput.type = 'file';
+                avatarUploadInput.multiple = true;
+                avatarUploadInput.accept = 'image/*';
+                avatarUploadInput.style.display = 'none';
+                document.body.appendChild(avatarUploadInput);
+
+                avatarUploadInput.addEventListener('change', async (e) => {
+                    const files = Array.from(e.target.files || []);
+                    avatarUploadInput.value = '';
+                    if (files.length === 0) return;
+                    const meta = getAvatarMetaList();
+                    const targetCat = (fsState.avatarCategory && fsState.avatarCategory !== '全部' && fsState.avatarCategory !== '未分类')
+                        ? fsState.avatarCategory
+                        : '未分类';
+                    let addedCount = 0;
+                    for (const file of files) {
+                        try {
+                            const compressed = await compressImageBlob(file, 512, 512, 0.85);
+                            const blobToSave = compressed || file;
+                            const id = `av_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+                            await putAvatarBlob(id, blobToSave);
+                            const baseName = (file.name || '头像').replace(/\.[^.]+$/, '').trim() || '未命名头像';
+                            meta.unshift({
+                                id,
+                                name: baseName,
+                                category: targetCat,
+                                createdAt: Date.now(),
+                            });
+                            addedCount++;
+                        } catch (err) {
+                            console.warn('[Theme Manager] 添加头像失败:', err);
+                        }
+                    }
+                    if (addedCount > 0) {
+                        saveAvatarMetaList(meta);
+                        toastr.success(`已添加 ${addedCount} 张头像`);
+                        renderFullscreenManager();
+                    }
+                });
+
+                function getAvatarCategories(metaList) {
+                    const catMap = new Map();
+                    metaList.forEach(item => {
+                        const c = item.category || '未分类';
+                        catMap.set(c, (catMap.get(c) || 0) + 1);
+                    });
+                    const list = [
+                        { id: '全部', label: '全部', count: metaList.length, isSpecial: true },
+                    ];
+                    const customCats = Array.from(catMap.keys())
+                        .filter(c => c !== '未分类')
+                        .sort((a, b) => a.localeCompare(b, 'zh-CN'));
+                    customCats.forEach(c => list.push({ id: c, label: c, count: catMap.get(c), isCustom: true }));
+                    list.push({ id: '未分类', label: '未分类', count: catMap.get('未分类') || 0, isSpecial: true });
+                    return list;
+                }
+
+                function openAvatarActionSheet(avatarItem) {
+                    if (!avatarItem) return;
+                    const html = `
+                        <div class="tm-fs-action-list">
+                            <button type="button" class="tm-fs-action-item" data-av-act="apply-user">
+                                <span class="tm-fs-act-ico">${TM_SVG.user}</span>
+                                <span>设为我的用户头像</span>
+                            </button>
+                            <button type="button" class="tm-fs-action-item" data-av-act="apply-char">
+                                <span class="tm-fs-act-ico">${TM_SVG.userCircle}</span>
+                                <span>设为当前角色头像</span>
+                            </button>
+                            <button type="button" class="tm-fs-action-item" data-av-act="move">
+                                <span class="tm-fs-act-ico">${TM_SVG.folder}</span>
+                                <span>移动到分组（当前：${escapeHtml(avatarItem.category || '未分类')}）</span>
+                            </button>
+                            <button type="button" class="tm-fs-action-item" data-av-act="rename">
+                                <span class="tm-fs-act-ico">${TM_SVG.edit}</span>
+                                <span>重命名头像</span>
+                            </button>
+                            <button type="button" class="tm-fs-action-item tm-fs-danger" data-av-act="delete">
+                                <span class="tm-fs-act-ico">${TM_SVG.trash}</span>
+                                <span>删除此头像</span>
+                            </button>
+                        </div>
+                    `;
+                    openFsSheet(avatarItem.name || '未命名头像', `分组：${avatarItem.category || '未分类'}`, html, (sheet) => {
+                        sheet.addEventListener('click', async (e) => {
+                            const btn = e.target.closest('[data-av-act]');
+                            if (!btn) return;
+                            const act = btn.dataset.avAct;
+                            closeFsSheet();
+                            if (act === 'apply-user') {
+                                await applyAvatarById(avatarItem.id, 'user');
+                            } else if (act === 'apply-char') {
+                                await applyAvatarById(avatarItem.id, 'char');
+                            } else if (act === 'move') {
+                                openMoveAvatarsSheet([avatarItem.id]);
+                            } else if (act === 'rename') {
+                                const raw = prompt('输入新的头像名称：', avatarItem.name || '');
+                                if (!raw || !raw.trim()) return;
+                                const list = getAvatarMetaList();
+                                const target = list.find(x => x.id === avatarItem.id);
+                                if (target) {
+                                    target.name = raw.trim();
+                                    saveAvatarMetaList(list);
+                                    renderFullscreenManager();
+                                }
+                            } else if (act === 'delete') {
+                                if (!confirm(`确定删除头像「${avatarItem.name || '未命名头像'}」吗？`)) return;
+                                const list = getAvatarMetaList().filter(x => x.id !== avatarItem.id);
+                                saveAvatarMetaList(list);
+                                await deleteAvatarBlob(avatarItem.id);
+                                if (liveAvatarUrlCache.has(avatarItem.id)) {
+                                    try { URL.revokeObjectURL(liveAvatarUrlCache.get(avatarItem.id)); } catch (_) {}
+                                    liveAvatarUrlCache.delete(avatarItem.id);
+                                }
+                                const ov = getAvatarOverrides();
+                                if (ov.user === avatarItem.id) ov.user = '';
+                                Object.keys(ov.chars || {}).forEach(k => { if (ov.chars[k] === avatarItem.id) delete ov.chars[k]; });
+                                saveAvatarOverrides(ov);
+                                await applyLiveAvatarOverridesToDOM();
+                                renderFullscreenManager();
+                            }
+                        });
+                    });
+                }
+
+                function openAvatarSettingsSheet() {
+                    const t = fsState.avatarApplyTarget;
+                    const labelMap = { user: '点击直接设为用户头像', char: '点击直接设为当前角色头像', ask: '每次点击询问应用对象' };
+                    const html = `
+                        <div class="tm-fs-action-list">
+                            <button type="button" class="tm-fs-action-item" data-av-set="user">
+                                <span class="tm-fs-act-ico">${TM_SVG.user}</span>
+                                <span>${labelMap.user}</span>
+                                <span class="tm-fs-act-tag ${t === 'user' ? 'is-on' : ''}">${t === 'user' ? '当前' : ''}</span>
+                            </button>
+                            <button type="button" class="tm-fs-action-item" data-av-set="char">
+                                <span class="tm-fs-act-ico">${TM_SVG.userCircle}</span>
+                                <span>${labelMap.char}</span>
+                                <span class="tm-fs-act-tag ${t === 'char' ? 'is-on' : ''}">${t === 'char' ? '当前' : ''}</span>
+                            </button>
+                            <button type="button" class="tm-fs-action-item" data-av-set="ask">
+                                <span class="tm-fs-act-ico">${TM_SVG.sliders}</span>
+                                <span>${labelMap.ask}</span>
+                                <span class="tm-fs-act-tag ${t === 'ask' ? 'is-on' : ''}">${t === 'ask' ? '当前' : ''}</span>
+                            </button>
+                            <button type="button" class="tm-fs-action-item" data-av-set="export-av">
+                                <span class="tm-fs-act-ico">${TM_SVG.download}</span>
+                                <span>导出头像库备份（防清缓存丢图）</span>
+                            </button>
+                            <button type="button" class="tm-fs-action-item" data-av-set="import-av">
+                                <span class="tm-fs-act-ico">${TM_SVG.upload}</span>
+                                <span>导入头像库备份</span>
+                            </button>
+                            <button type="button" class="tm-fs-action-item tm-fs-danger" data-av-set="clear">
+                                <span class="tm-fs-act-ico">${TM_SVG.eraser}</span>
+                                <span>清除当前头像覆盖（恢复酒馆原头像）</span>
+                            </button>
+                        </div>
+                    `;
+                    openFsSheet('头像设置', '默认应用目标与头像库备份', html, (sheet) => {
+                        sheet.addEventListener('click', async (e) => {
+                            const btn = e.target.closest('[data-av-set]');
+                            if (!btn) return;
+                            const val = btn.dataset.avSet;
+                            closeFsSheet();
+                            if (val === 'export-av') {
+                                await exportAvatarLibraryBackup();
+                                return;
+                            }
+                            if (val === 'import-av') {
+                                avatarBackupInput.click();
+                                return;
+                            }
+                            if (val === 'clear') {
+                                await clearCurrentAvatarOverride();
+                                return;
+                            }
+                            fsState.avatarApplyTarget = val;
+                            saveJSON(TM_AVATAR_TARGET_KEY, val);
+                            toastr.success(`已切换：${labelMap[val]}`);
+                        });
+                    });
+                }
+
+                async function loadFsAvatarImg(mediaEl, avatarId, name, token) {
+                    if (!mediaEl || mediaEl.dataset.loaded === '1') return;
+                    mediaEl.dataset.loaded = '1';
+                    const blob = await getAvatarBlob(avatarId);
+                    if (token !== fsState.renderToken || !mediaEl.isConnected || !blob) return;
+                    const url = URL.createObjectURL(blob);
+                    fsState.previewUrls.push(url);
+                    const img = document.createElement('img');
+                    img.className = 'tm-fs-card-img';
+                    img.src = url;
+                    img.alt = name || '头像';
+                    img.loading = 'lazy';
+                    mediaEl.innerHTML = '';
+                    mediaEl.appendChild(img);
+                }
 
                 let fsRoot = null;
                 let fsRenderTimer = null;
@@ -8228,31 +8805,104 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                 }
 
                 function computeFsPaletteVars() {
-                    const rootStyle = getComputedStyle(document.documentElement);
                     const bodyStyle = getComputedStyle(document.body);
-                    const bodyColor = (rootStyle.getPropertyValue('--SmartThemeBodyColor') || bodyStyle.color || '#222222').trim();
-                    const blurTint = (rootStyle.getPropertyValue('--SmartThemeBlurTintColor') || '').trim();
-                    const quoteColor = (rootStyle.getPropertyValue('--SmartThemeQuoteColor') || '').trim();
-                    const borderColor = (rootStyle.getPropertyValue('--SmartThemeBorderColor') || '').trim();
+                    const rootStyle = getComputedStyle(document.documentElement);
+                    const readVar = (name) => (bodyStyle.getPropertyValue(name) || rootStyle.getPropertyValue(name) || '').trim();
 
-                    const bgParsed = parseCssColorToRgba(blurTint || bodyStyle.backgroundColor || '#ffffff');
-                    const textParsed = parseCssColorToRgba(bodyColor || '#222222');
+                    const bodyColor = readVar('--SmartThemeBodyColor') || bodyStyle.color || '#222222';
+                    const blurTint = readVar('--SmartThemeBlurTintColor');
+                    const chatTint = readVar('--SmartThemeChatTintColor');
+                    const quoteColor = readVar('--SmartThemeQuoteColor');
+                    const emColor = readVar('--SmartThemeEmColor');
+                    const borderColor = readVar('--SmartThemeBorderColor');
+
+                    const sheldEl = document.getElementById('sheld');
+                    const sheldBg = sheldEl ? getComputedStyle(sheldEl).backgroundColor : '';
+                    const bgCandidates = [blurTint, chatTint, sheldBg, bodyStyle.backgroundColor];
+                    let bgParsed = null;
+                    for (const cand of bgCandidates) {
+                        const p = parseCssColorToRgba(cand);
+                        if (p && p.a > 0.15) { bgParsed = p; break; }
+                    }
+                    const textParsed = parseCssColorToRgba(bodyColor);
                     const bgLum = bgParsed ? (0.299 * bgParsed.r + 0.587 * bgParsed.g + 0.114 * bgParsed.b) : 245;
                     const textLum = textParsed ? (0.299 * textParsed.r + 0.587 * textParsed.g + 0.114 * textParsed.b) : 34;
-                    const isDark = bgParsed && bgParsed.a > 0.25 ? (bgLum < 128) : (textLum > 140);
+                    const isDark = bgParsed ? (bgLum < 130) : (textLum > 140);
+
+                    const mixRgb = (c1, c2, ratio) => {
+                        const r = Math.round(c1.r * (1 - ratio) + c2.r * ratio);
+                        const g = Math.round(c1.g * (1 - ratio) + c2.g * ratio);
+                        const b = Math.round(c1.b * (1 - ratio) + c2.b * ratio);
+                        return `rgb(${Math.max(0, Math.min(255, r))}, ${Math.max(0, Math.min(255, g))}, ${Math.max(0, Math.min(255, b))})`;
+                    };
+
+                    const baseRgb = bgParsed
+                        ? { r: bgParsed.r, g: bgParsed.g, b: bgParsed.b }
+                        : (isDark ? { r: 24, g: 26, b: 32 } : { r: 246, g: 246, b: 247 });
 
                     const surface = isDark
-                        ? (bgParsed ? `rgb(${Math.max(18, Math.round(bgParsed.r * 0.85))}, ${Math.max(18, Math.round(bgParsed.g * 0.85))}, ${Math.max(22, Math.round(bgParsed.b * 0.85))})` : '#17181c')
-                        : '#f6f6f7';
-                    const cardBg = isDark ? 'rgba(255, 255, 255, 0.06)' : '#ffffff';
-                    const barBg = isDark ? 'rgba(24, 26, 32, 0.98)' : '#ffffff';
-                    const textPrimary = isDark ? '#f1f3f5' : '#18181b';
-                    const textMuted = isDark ? 'rgba(241, 243, 245, 0.62)' : '#71717a';
-                    const accent = quoteColor || (isDark ? '#8ab4f8' : '#990000');
-                    const hairline = borderColor || (isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.09)');
-                    const pillBg = isDark ? 'rgba(255,255,255,0.08)' : '#efefef';
+                        ? mixRgb(baseRgb, { r: 12, g: 13, b: 18 }, 0.35)
+                        : mixRgb(baseRgb, { r: 244, g: 244, b: 246 }, 0.35);
+                    const barBg = isDark
+                        ? mixRgb(baseRgb, { r: 30, g: 32, b: 40 }, 0.22)
+                        : mixRgb(baseRgb, { r: 255, g: 255, b: 255 }, 0.65);
+                    const cardBg = isDark
+                        ? mixRgb(baseRgb, { r: 255, g: 255, b: 255 }, 0.08)
+                        : mixRgb(baseRgb, { r: 255, g: 255, b: 255 }, 0.78);
+                    const pillBg = isDark
+                        ? mixRgb(baseRgb, { r: 255, g: 255, b: 255 }, 0.12)
+                        : mixRgb(baseRgb, { r: 0, g: 0, b: 0 }, 0.06);
+
+                    const textPrimary = textParsed && ((isDark && textLum > 145) || (!isDark && textLum < 120))
+                        ? `rgb(${Math.round(textParsed.r)}, ${Math.round(textParsed.g)}, ${Math.round(textParsed.b)})`
+                        : (isDark ? '#f1f3f5' : '#18181b');
+                    const textMuted = isDark ? 'rgba(241, 243, 245, 0.64)' : 'rgba(24, 24, 27, 0.58)';
+
+                    const chromaOf = (c) => c ? (Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b)) : 0;
+                    const accentCandidates = [
+                        readVar('--cld-accent'),
+                        quoteColor,
+                        emColor,
+                        readVar('--SmartThemeUnderlineColor'),
+                    ];
+                    const sendBtn = document.getElementById('send_but');
+                    if (sendBtn) {
+                        const sbs = getComputedStyle(sendBtn);
+                        accentCandidates.push(sbs.backgroundColor, sbs.color);
+                    }
+                    let accent = '';
+                    let fallbackAccent = '';
+                    for (const cand of accentCandidates) {
+                        const p = parseCssColorToRgba(cand);
+                        if (!p || p.a < 0.35) continue;
+                        const rgbStr = `rgb(${Math.round(p.r)}, ${Math.round(p.g)}, ${Math.round(p.b)})`;
+                        if (!fallbackAccent) fallbackAccent = rgbStr;
+                        if (chromaOf(p) >= 24) {
+                            accent = rgbStr;
+                            break;
+                        }
+                    }
+                    if (!accent) accent = fallbackAccent || (isDark ? '#8ab4f8' : '#990000');
+
+                    const bParsed = parseCssColorToRgba(borderColor);
+                    const hairline = (bParsed && bParsed.a > 0.08)
+                        ? `rgba(${Math.round(bParsed.r)}, ${Math.round(bParsed.g)}, ${Math.round(bParsed.b)}, ${Math.min(0.45, Math.max(0.12, bParsed.a))})`
+                        : (isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.10)');
 
                     return { surface, cardBg, barBg, textPrimary, textMuted, accent, hairline, pillBg, isDark };
+                }
+
+                let fsThemeSyncTimers = [];
+                function scheduleFsThemeColorSync() {
+                    fsThemeSyncTimers.forEach(t => clearTimeout(t));
+                    fsThemeSyncTimers = [];
+                    if (!fsState.isOpen) return;
+                    applyFsThemeVars();
+                    for (const delay of [200, 500, 1000]) {
+                        fsThemeSyncTimers.push(setTimeout(() => {
+                            if (fsState.isOpen) applyFsThemeVars();
+                        }, delay));
+                    }
                 }
 
                 function applyFsThemeVars() {
@@ -8386,7 +9036,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         return;
                     }
                     if (cleanNew === oldFolderName) return;
-                    showLoader();
+                    if (typeof showLoader === 'function') showLoader();
                     try {
                         const currentThemesForOp = (typeof window.baibaokuHydrateTheme === 'function') ? [] : await getAllThemesFromAPI();
                         const themesToRename = getFsParsedThemes().filter(t => t.tags.includes(oldFolderName));
@@ -8415,7 +9065,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         if (fsState.activeCategory === oldFolderName) fsState.activeCategory = cleanNew;
                         toastr.success(`分组「${oldFolderName}」已重命名为「${cleanNew}」`);
                     } finally {
-                        hideLoader();
+                        if (typeof hideLoader === 'function') hideLoader();
                         await buildThemeUI();
                         scheduleFsRender();
                     }
@@ -8423,7 +9073,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
 
                 async function tmFsDissolveFolder(folderName) {
                     if (!confirm(`确定要解散分组「${folderName}」吗？（不会删除主题，仅移除该分组标签）`)) return;
-                    showLoader();
+                    if (typeof showLoader === 'function') showLoader();
                     try {
                         const currentThemesForOp = (typeof window.baibaokuHydrateTheme === 'function') ? [] : await getAllThemesFromAPI();
                         const themesToUpdate = getFsParsedThemes().filter(t => t.tags.includes(folderName)).map(t => t.value);
@@ -8451,7 +9101,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         if (fsState.activeCategory === folderName) fsState.activeCategory = '全部';
                         toastr.success(`分组「${folderName}」已解散`);
                     } finally {
-                        hideLoader();
+                        if (typeof hideLoader === 'function') hideLoader();
                         await buildThemeUI();
                         scheduleFsRender();
                     }
@@ -8569,7 +9219,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                             <button type="button" class="tm-fs-action-item" data-tool="preview-settings">
                                 <span class="tm-fs-act-ico">${TM_SVG.camera}</span>
                                 <span>自动抓拍与预览图缓存管理</span>
-                                <span class="tm-fs-act-tag ${autoCapturePreviewEnabled ? 'is-on' : ''}">${autoCapturePreviewEnabled ? '自动' : '手动'}</span>
+                                <span class="tm-fs-act-tag ${autoCapturePreview ? 'is-on' : ''}">${autoCapturePreview ? '自动' : '手动'}</span>
                             </button>
                             <button type="button" class="tm-fs-action-item" data-tool="random-range">
                                 <span class="tm-fs-act-ico">${TM_SVG.refresh}</span>
@@ -8625,7 +9275,80 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     });
                 }
 
+                function openAvatarCategoryManagerSheet() {
+                    const metaList = getAvatarMetaList();
+                    const cats = getAvatarCategories(metaList);
+                    const customCats = cats.filter(c => c.isCustom);
+
+                    const pillsHtml = cats.map(c => `
+                        <button type="button" class="tm-fs-pill ${fsState.avatarCategory === c.id ? 'is-active' : ''}" data-av-pick-cat="${escapeHtml(c.id)}">
+                            <span>${escapeHtml(c.label)}</span>
+                            <span class="tm-fs-pill-cnt">${c.count}</span>
+                        </button>
+                    `).join('');
+
+                    const manageHtml = customCats.length > 0 ? `
+                        <div class="tm-fs-section-label">管理头像分组（重命名 / 解散）</div>
+                        <div class="tm-fs-folder-mgr-list">
+                            ${customCats.map(f => `
+                                <div class="tm-fs-folder-mgr-row" data-av-folder="${escapeHtml(f.id)}">
+                                    <span class="tm-fs-folder-mgr-name">${escapeHtml(f.label)} <small>(${f.count})</small></span>
+                                    <div class="tm-fs-folder-mgr-btns">
+                                        <button type="button" class="tm-fs-mini-btn" data-av-fm="rename" title="重命名">${TM_SVG.edit}</button>
+                                        <button type="button" class="tm-fs-mini-btn tm-fs-danger" data-av-fm="dissolve" title="解散分组">${TM_SVG.trash}</button>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    ` : '<div class="tm-fs-empty-hint">暂无自定义头像分组，可点头像右下角「•••」或批量管理移入新分组。</div>';
+
+                    openFsSheet('全部头像分组', '点选切换分组，或在下方重命名/解散', `
+                        <div class="tm-fs-pill-wrap">${pillsHtml}</div>
+                        ${manageHtml}
+                    `, (sheet) => {
+                        sheet.addEventListener('click', (e) => {
+                            const pick = e.target.closest('[data-av-pick-cat]');
+                            if (pick) {
+                                fsState.avatarCategory = pick.dataset.avPickCat;
+                                closeFsSheet();
+                                renderFullscreenManager();
+                                return;
+                            }
+                            const fmBtn = e.target.closest('[data-av-fm]');
+                            if (!fmBtn) return;
+                            const folderName = fmBtn.closest('[data-av-folder]')?.dataset.avFolder;
+                            if (!folderName) return;
+                            const act = fmBtn.dataset.avFm;
+                            if (act === 'rename') {
+                                const raw = prompt('请输入新的头像分组名称：', folderName);
+                                const clean = raw ? raw.trim() : '';
+                                if (!clean || clean === folderName) return;
+                                const list = getAvatarMetaList();
+                                list.forEach(x => { if (x.category === folderName) x.category = clean; });
+                                saveAvatarMetaList(list);
+                                if (fsState.avatarCategory === folderName) fsState.avatarCategory = clean;
+                                closeFsSheet();
+                                toastr.success(`头像分组已重命名为「${clean}」`);
+                                renderFullscreenManager();
+                            } else if (act === 'dissolve') {
+                                if (!confirm(`确定解散头像分组「${folderName}」吗？（头像不会删除，会移回未分类）`)) return;
+                                const list = getAvatarMetaList();
+                                list.forEach(x => { if (x.category === folderName) x.category = '未分类'; });
+                                saveAvatarMetaList(list);
+                                if (fsState.avatarCategory === folderName) fsState.avatarCategory = '全部';
+                                closeFsSheet();
+                                toastr.success(`头像分组「${folderName}」已解散`);
+                                renderFullscreenManager();
+                            }
+                        });
+                    });
+                }
+
                 function openCategoryManagerSheet() {
+                    if (fsState.activeSection === 'avatar') {
+                        openAvatarCategoryManagerSheet();
+                        return;
+                    }
                     const parsed = getFsParsedThemes();
                     const cats = getFsCategories(parsed);
                     const isCustom = themeGroupMode !== 'color';
@@ -8767,11 +9490,120 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     }
                 }
 
+                function renderAvatarSection(token) {
+                    const brandIcon = fsRoot.querySelector('.tm-fs-brand-icon');
+                    if (brandIcon) brandIcon.innerHTML = TM_SVG.user;
+                    const titleText = fsRoot.querySelector('#tm-fs-title-text');
+                    if (titleText) titleText.textContent = '头像管理';
+
+                    const themeFooter = fsRoot.querySelector('#tm-fs-footer-theme');
+                    const avatarFooter = fsRoot.querySelector('#tm-fs-footer-avatar');
+                    if (themeFooter) themeFooter.hidden = true;
+                    if (avatarFooter) avatarFooter.hidden = false;
+
+                    const metaList = getAvatarMetaList();
+                    const categories = getAvatarCategories(metaList);
+                    if (!categories.some(c => c.id === fsState.avatarCategory)) {
+                        fsState.avatarCategory = '全部';
+                    }
+
+                    const catsScroll = fsRoot.querySelector('#tm-fs-cats-scroll');
+                    if (catsScroll) {
+                        catsScroll.innerHTML = categories.map(c => `
+                            <button type="button" class="tm-fs-pill ${fsState.avatarCategory === c.id ? 'is-active' : ''}" data-cat-id="${escapeHtml(c.id)}">
+                                <span>${escapeHtml(c.label)}</span>
+                            </button>
+                        `).join('');
+                    }
+
+                    let filtered = metaList.slice();
+                    if (fsState.avatarCategory !== '全部') {
+                        filtered = filtered.filter(x => (x.category || '未分类') === fsState.avatarCategory);
+                    }
+                    const q = (fsState.searchQuery || '').trim().toLowerCase();
+                    if (q) {
+                        filtered = filtered.filter(x =>
+                            (x.name || '').toLowerCase().includes(q) ||
+                            (x.category || '').toLowerCase().includes(q)
+                        );
+                    }
+                    if (fsState.sortMode === 'name') {
+                        filtered.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-CN'));
+                    }
+
+                    const body = fsRoot.querySelector('#tm-fs-body');
+                    if (!body) return;
+
+                    const ov = getAvatarOverrides();
+                    const charKey = getCurrentCharacterKey();
+                    const activeId = fsState.avatarApplyTarget === 'char' ? (ov.chars?.[charKey] || '') : (ov.user || '');
+
+                    const frag = document.createDocumentFragment();
+                    const grid = document.createElement('div');
+                    grid.className = 'tm-fs-grid tm-fs-avatar-grid';
+
+                    if (filtered.length === 0) {
+                        const emptyTile = document.createElement('div');
+                        emptyTile.className = 'tm-fs-avatar-empty-tile';
+                        emptyTile.innerHTML = `<span class="tm-fs-avatar-empty-ico">${TM_SVG.userCircle}</span>`;
+                        emptyTile.addEventListener('click', () => avatarUploadInput.click());
+                        grid.appendChild(emptyTile);
+                        frag.appendChild(grid);
+                        const hint = document.createElement('div');
+                        hint.className = 'tm-fs-avatar-hint';
+                        hint.textContent = q ? '没有找到匹配的头像' : '点击底栏中间的 + 添加头像';
+                        frag.appendChild(hint);
+                    } else {
+                        filtered.forEach(item => {
+                            const isActive = Boolean(activeId && item.id === activeId);
+                            const isSelected = fsState.selectedAvatars.has(item.id);
+                            const card = document.createElement('div');
+                            card.className = `tm-fs-card tm-fs-avatar-card${isActive ? ' is-active' : ''}${isSelected ? ' is-selected' : ''}`;
+                            card.dataset.avatarId = item.id;
+                            card.innerHTML = `
+                                <div class="tm-fs-card-media tm-fs-avatar-media" data-avatar-id="${escapeHtml(item.id)}">
+                                    <div class="tm-fs-placeholder"><span class="tm-fs-ph-icon">${TM_SVG.userCircle}</span></div>
+                                </div>
+                                ${isActive && !fsState.batchMode ? `<span class="tm-fs-card-check" aria-label="当前使用">${TM_SVG.check}</span>` : ''}
+                                ${fsState.batchMode ? `<span class="tm-fs-card-batch-check${isSelected ? ' is-on' : ''}">${isSelected ? TM_SVG.check : ''}</span>` : ''}
+                                ${!fsState.batchMode ? `<button type="button" class="tm-fs-card-dots tm-fs-avatar-dots" data-avatar-more="${escapeHtml(item.id)}" aria-label="更多操作">${TM_SVG.dots}</button>` : ''}
+                            `;
+                            grid.appendChild(card);
+                            loadFsAvatarImg(card.querySelector('.tm-fs-avatar-media'), item.id, item.name, token);
+                        });
+                        frag.appendChild(grid);
+                    }
+
+                    body.innerHTML = '';
+                    body.appendChild(frag);
+
+                    const avBatchBtn = fsRoot.querySelector('#tm-fs-av-batch-btn');
+                    if (avBatchBtn) avBatchBtn.classList.toggle('is-accent', fsState.batchMode);
+                    const batchBar = fsRoot.querySelector('#tm-fs-batch-bar');
+                    if (batchBar) {
+                        batchBar.hidden = !fsState.batchMode;
+                        const cntEl = batchBar.querySelector('#tm-fs-batch-count');
+                        if (cntEl) cntEl.textContent = `已选 ${fsState.selectedAvatars.size}`;
+                    }
+                }
+
                 function renderFullscreenManager() {
                     if (!fsRoot || !fsState.isOpen) return;
                     applyFsThemeVars();
                     const token = ++fsState.renderToken;
                     revokeFsPreviewUrls();
+
+                    if (fsState.activeSection === 'avatar') {
+                        renderAvatarSection(token);
+                        return;
+                    }
+
+                    const brandIcon = fsRoot.querySelector('.tm-fs-brand-icon');
+                    if (brandIcon) brandIcon.innerHTML = TM_SVG.palette;
+                    const themeFooter = fsRoot.querySelector('#tm-fs-footer-theme');
+                    const avatarFooter = fsRoot.querySelector('#tm-fs-footer-avatar');
+                    if (themeFooter) themeFooter.hidden = false;
+                    if (avatarFooter) avatarFooter.hidden = true;
 
                     const parsedThemes = getFsParsedThemes();
                     const categories = getFsCategories(parsedThemes);
@@ -8958,7 +9790,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                                 <button type="button" class="tm-fs-batch-act tm-fs-danger" data-batch="delete">删除选中</button>
                             </div>
                         </div>
-                        <footer class="tm-fs-footer">
+                        <footer id="tm-fs-footer-theme" class="tm-fs-footer">
                             <button type="button" id="tm-fs-current-btn" class="tm-fs-current-btn" title="点击管理当前使用中的美化">
                                 <span class="tm-fs-status-dot"></span>
                                 <span id="tm-fs-current-name" class="tm-fs-current-name">未选择主题</span>
@@ -8968,6 +9800,12 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                                 <button type="button" id="tm-fs-batch-btn" class="tm-fs-circle-btn" title="批量管理与导入" aria-label="批量管理">${TM_SVG.checklist}</button>
                                 <button type="button" id="tm-fs-settings-btn" class="tm-fs-circle-btn" title="工具与设置" aria-label="工具与设置">${TM_SVG.sliders}</button>
                             </div>
+                        </footer>
+                        <footer id="tm-fs-footer-avatar" class="tm-fs-footer tm-fs-footer-avatar" hidden>
+                            <button type="button" id="tm-fs-av-clear-btn" class="tm-fs-circle-btn" title="恢复默认头像" aria-label="恢复默认头像">${TM_SVG.eraser}</button>
+                            <button type="button" id="tm-fs-av-batch-btn" class="tm-fs-circle-btn" title="批量管理头像" aria-label="批量管理头像">${TM_SVG.checklist}</button>
+                            <button type="button" id="tm-fs-av-add-btn" class="tm-fs-circle-btn" title="添加头像" aria-label="添加头像">${TM_SVG.plus}</button>
+                            <button type="button" id="tm-fs-av-settings-btn" class="tm-fs-circle-btn" title="头像设置" aria-label="头像设置">${TM_SVG.sliders}</button>
                         </footer>
                         <div id="tm-fs-popover" class="tm-fs-popover" hidden></div>
                         <div id="tm-fs-sheet-backdrop" class="tm-fs-sheet-backdrop" hidden>
@@ -9005,20 +9843,40 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         if (e.target.id === 'tm-fs-sheet-backdrop') closeFsSheet();
                     });
 
-                    // 顶部「美化管理 ▾」切换分组模式
+                    // 顶部「美化管理 / 头像管理 ▾」切换模块与分组模式
                     root.querySelector('#tm-fs-title-btn').addEventListener('click', (e) => {
                         e.stopPropagation();
                         if (fsState.popoverOpen === 'group') { closeFsPopover(); return; }
                         fsState.popoverOpen = 'group';
+                        const inTheme = fsState.activeSection === 'theme';
                         const isCustom = themeGroupMode !== 'color';
                         const is6 = themeGroupMode === 'color' && Number(colorGranularity) === 6;
                         const is12 = themeGroupMode === 'color' && Number(colorGranularity) === 12;
                         openFsPopover(e.currentTarget, `
-                            <button type="button" class="tm-fs-pop-item ${isCustom ? 'is-active' : ''}" data-gm="custom"><span>原有文件夹分组</span>${isCustom ? TM_SVG.check : ''}</button>
-                            <button type="button" class="tm-fs-pop-item ${is6 ? 'is-active' : ''}" data-gm="color6"><span>按背景色分组（6色）</span>${is6 ? TM_SVG.check : ''}</button>
-                            <button type="button" class="tm-fs-pop-item ${is12 ? 'is-active' : ''}" data-gm="color12"><span>按背景色分组（12色）</span>${is12 ? TM_SVG.check : ''}</button>
+                            <button type="button" class="tm-fs-pop-item ${inTheme ? 'is-active' : ''}" data-sec="theme"><span class="tm-fs-pop-ico">${TM_SVG.palette}<span>美化管理</span></span>${inTheme ? TM_SVG.check : ''}</button>
+                            <button type="button" class="tm-fs-pop-item ${!inTheme ? 'is-active' : ''}" data-sec="avatar"><span class="tm-fs-pop-ico">${TM_SVG.user}<span>头像管理</span></span>${!inTheme ? TM_SVG.check : ''}</button>
+                            ${inTheme ? `
+                                <div class="tm-fs-pop-divider"></div>
+                                <div class="tm-fs-pop-label">美化分组维度</div>
+                                <button type="button" class="tm-fs-pop-item ${isCustom ? 'is-active' : ''}" data-gm="custom"><span>原有文件夹分组</span>${isCustom ? TM_SVG.check : ''}</button>
+                                <button type="button" class="tm-fs-pop-item ${is6 ? 'is-active' : ''}" data-gm="color6"><span>按背景色分组（6色）</span>${is6 ? TM_SVG.check : ''}</button>
+                                <button type="button" class="tm-fs-pop-item ${is12 ? 'is-active' : ''}" data-gm="color12"><span>按背景色分组（12色）</span>${is12 ? TM_SVG.check : ''}</button>
+                            ` : ''}
                         `, (pop) => {
                             pop.addEventListener('click', async (ev) => {
+                                const secBtn = ev.target.closest('[data-sec]');
+                                if (secBtn) {
+                                    const nextSec = secBtn.dataset.sec;
+                                    closeFsPopover();
+                                    if (fsState.activeSection !== nextSec) {
+                                        fsState.activeSection = nextSec;
+                                        fsState.batchMode = false;
+                                        selectedForBatch.clear();
+                                        fsState.selectedAvatars.clear();
+                                        renderFullscreenManager();
+                                    }
+                                    return;
+                                }
                                 const btn = ev.target.closest('[data-gm]');
                                 if (!btn) return;
                                 const mode = btn.dataset.gm;
@@ -9116,7 +9974,11 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     root.querySelector('#tm-fs-cats-scroll').addEventListener('click', (e) => {
                         const pill = e.target.closest('[data-cat-id]');
                         if (!pill) return;
-                        fsState.activeCategory = pill.dataset.catId;
+                        if (fsState.activeSection === 'avatar') {
+                            fsState.avatarCategory = pill.dataset.catId;
+                        } else {
+                            fsState.activeCategory = pill.dataset.catId;
+                        }
                         fsState.visibleLimit = TM_FS_PAGE_STEP;
                         renderFullscreenManager();
                     });
@@ -9130,6 +9992,32 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         if (loadMoreBtn) {
                             fsState.visibleLimit += TM_FS_PAGE_STEP;
                             renderFullscreenManager();
+                            return;
+                        }
+                        const avMoreBtn = e.target.closest('[data-avatar-more]');
+                        if (avMoreBtn) {
+                            e.stopPropagation();
+                            const avItem = getAvatarMetaList().find(x => x.id === avMoreBtn.dataset.avatarMore);
+                            if (avItem) openAvatarActionSheet(avItem);
+                            return;
+                        }
+                        const avCard = e.target.closest('.tm-fs-avatar-card');
+                        if (avCard) {
+                            if (fsState.touchMoved || Date.now() - fsState.lastScrollAt < 220) return;
+                            const avId = avCard.dataset.avatarId;
+                            if (!avId) return;
+                            if (fsState.batchMode) {
+                                if (fsState.selectedAvatars.has(avId)) fsState.selectedAvatars.delete(avId);
+                                else fsState.selectedAvatars.add(avId);
+                                renderFullscreenManager();
+                                return;
+                            }
+                            if (fsState.avatarApplyTarget === 'ask') {
+                                const avItem = getAvatarMetaList().find(x => x.id === avId);
+                                if (avItem) openAvatarActionSheet(avItem);
+                            } else {
+                                await applyAvatarById(avId, fsState.avatarApplyTarget);
+                            }
                             return;
                         }
                         const moreBtn = e.target.closest('[data-more]');
@@ -9164,8 +10052,8 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         await ensureNativeThemeFresh(themeName);
                         originalSelect.value = themeName;
                         originalSelect.dispatchEvent(new Event('change'));
+                        scheduleFsThemeColorSync();
                         setTimeout(() => {
-                            applyFsThemeVars();
                             renderFullscreenManager();
                         }, 160);
                     });
@@ -9215,8 +10103,8 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         setTimeout(async () => {
                             if (randomLastClickAt !== now) return;
                             await applyRandomTheme();
+                            scheduleFsThemeColorSync();
                             setTimeout(() => {
-                                applyFsThemeVars();
                                 renderFullscreenManager();
                             }, 180);
                         }, 260);
@@ -9229,11 +10117,53 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         renderFullscreenManager();
                     });
 
-                    // 批量操作条事件
+                    // 批量操作条事件（兼容美化管理与头像管理）
                     root.querySelector('#tm-fs-batch-bar').addEventListener('click', async (e) => {
                         const btn = e.target.closest('[data-batch]');
                         if (!btn) return;
                         const act = btn.dataset.batch;
+                        if (fsState.activeSection === 'avatar') {
+                            const list = getAvatarMetaList();
+                            if (act === 'select-all') {
+                                list.forEach(x => fsState.selectedAvatars.add(x.id));
+                                renderFullscreenManager();
+                            } else if (act === 'clear') {
+                                fsState.selectedAvatars.clear();
+                                renderFullscreenManager();
+                            } else if (act === 'import') {
+                                avatarUploadInput.click();
+                            } else if (act === 'add-tag' || act === 'move-tag') {
+                                if (fsState.selectedAvatars.size === 0) { toastr.warning('请先勾选至少一张头像。'); return; }
+                                openMoveAvatarsSheet(Array.from(fsState.selectedAvatars));
+                            } else if (act === 'remove-tag') {
+                                if (fsState.selectedAvatars.size === 0) { toastr.warning('请先勾选至少一张头像。'); return; }
+                                list.forEach(x => { if (fsState.selectedAvatars.has(x.id)) x.category = '未分类'; });
+                                saveAvatarMetaList(list);
+                                fsState.batchMode = false;
+                                fsState.selectedAvatars.clear();
+                                toastr.success('已移回未分类');
+                                renderFullscreenManager();
+                            } else if (act === 'delete') {
+                                if (fsState.selectedAvatars.size === 0) { toastr.warning('请先勾选至少一张头像。'); return; }
+                                if (!confirm(`确定删除选中的 ${fsState.selectedAvatars.size} 张头像吗？`)) return;
+                                const delIds = new Set(fsState.selectedAvatars);
+                                const kept = list.filter(x => !delIds.has(x.id));
+                                saveAvatarMetaList(kept);
+                                for (const id of delIds) {
+                                    await deleteAvatarBlob(id);
+                                    if (liveAvatarUrlCache.has(id)) {
+                                        try { URL.revokeObjectURL(liveAvatarUrlCache.get(id)); } catch (_) {}
+                                        liveAvatarUrlCache.delete(id);
+                                    }
+                                }
+                                fsState.batchMode = false;
+                                fsState.selectedAvatars.clear();
+                                await applyLiveAvatarOverridesToDOM();
+                                toastr.success(`已删除 ${delIds.size} 张头像`);
+                                renderFullscreenManager();
+                            }
+                            return;
+                        }
                         if (act === 'select-all') {
                             const filtered = filterAndSortFsThemes(getFsParsedThemes());
                             filtered.forEach(t => selectedForBatch.add(t.value));
@@ -9279,6 +10209,16 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     // 底栏：工具与设置按钮
                     root.querySelector('#tm-fs-settings-btn').addEventListener('click', openToolsSettingsSheet);
 
+                    // 头像模式底栏 4 个按钮事件
+                    root.querySelector('#tm-fs-av-clear-btn').addEventListener('click', clearCurrentAvatarOverride);
+                    root.querySelector('#tm-fs-av-batch-btn').addEventListener('click', () => {
+                        fsState.batchMode = !fsState.batchMode;
+                        if (!fsState.batchMode) fsState.selectedAvatars.clear();
+                        renderFullscreenManager();
+                    });
+                    root.querySelector('#tm-fs-av-add-btn').addEventListener('click', () => avatarUploadInput.click());
+                    root.querySelector('#tm-fs-av-settings-btn').addEventListener('click', openAvatarSettingsSheet);
+
                     return root;
                 }
 
@@ -9287,7 +10227,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     fsState.isOpen = true;
                     fsState.visibleLimit = TM_FS_PAGE_STEP;
                     root.hidden = false;
-                    applyFsThemeVars();
+                    scheduleFsThemeColorSync();
                     renderFullscreenManager();
                     try {
                         await ensureThemeListInitialized();
@@ -9302,8 +10242,16 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     fsState.isOpen = false;
                     fsState.batchMode = false;
                     selectedForBatch.clear();
+                    fsState.selectedAvatars.clear();
                     fsRoot.hidden = true;
                     revokeFsPreviewUrls();
+                    const deferredTheme = window.__tmDeferredAutoCaptureTheme;
+                    if (deferredTheme) {
+                        window.__tmDeferredAutoCaptureTheme = '';
+                        if (getCurrentActiveThemeName() === deferredTheme && !themesWithPreviewImage.has(deferredTheme)) {
+                            scheduleAutoCaptureForActiveTheme(deferredTheme, 450);
+                        }
+                    }
                 }
 
                 // 注入左下角扩展菜单入口 (#extensionsMenu)
@@ -9354,10 +10302,26 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     }).observe(extMenuHost, { childList: true });
                 }
 
+                // 监听酒馆主题 CSS 变量与自定义样式表变动，实时同步配色
+                if (typeof MutationObserver === 'function') {
+                    const themeStyleObserver = new MutationObserver(() => {
+                        if (fsState.isOpen) scheduleFsThemeColorSync();
+                    });
+                    themeStyleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
+                    themeStyleObserver.observe(document.body, { attributes: true, attributeFilter: ['style', 'class'] });
+                    const customStyleEl = document.getElementById('custom-style');
+                    if (customStyleEl) {
+                        themeStyleObserver.observe(customStyleEl, { childList: true, characterData: true, subtree: true });
+                    }
+                }
+
                 // 暴露调试与外部触发钩子
                 window.__tmFsOpen = openFullscreenManager;
                 window.__tmFsClose = closeFullscreenManager;
-                window.__tmFsRefresh = scheduleFsRender;
+                window.__tmFsRefresh = () => {
+                    scheduleFsThemeColorSync();
+                    scheduleFsRender();
+                };
 
             } catch (error) {
                 console.error("Theme Manager: 初始化过程中发生错误:", error);
