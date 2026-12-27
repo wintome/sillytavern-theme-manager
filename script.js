@@ -10,7 +10,7 @@
 
         if (originalSelect && updateButton && saveAsButton && window.SillyTavern?.getContext && !document.querySelector('#theme-manager-panel')) {
             tmBootStarted = true;
-            console.log("美化管理器（小Y四改版） v1.2.2: 初始化...");
+            console.log("美化管理器（小Y四改版） v1.3.0: 初始化...");
             clearInterval(initInterval);
 
             try {
@@ -4029,6 +4029,9 @@ html[data-tm-opaque-panels="1"] body .swal2-popup {
                     }
 
                     // 3. 迁移主题关联的背景图绑定
+                    if (typeof window.__tmMigrateScriptBinding === 'function') {
+                        window.__tmMigrateScriptBinding(oldName, newName);
+                    }
                     if (Object.prototype.hasOwnProperty.call(themeBackgroundBindings, oldName)) {
                         if (!Object.prototype.hasOwnProperty.call(themeBackgroundBindings, newName)) {
                             themeBackgroundBindings[newName] = themeBackgroundBindings[oldName];
@@ -7755,6 +7758,9 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                                 bgElement.click();
                             }
                         }
+                        if (typeof window.__tmSyncScriptsForTheme === 'function') {
+                            window.__tmSyncScriptsForTheme(newThemeName);
+                        }
                         scheduleAutoCaptureForActiveTheme(newThemeName, 1800);
                     }
                 }
@@ -8088,9 +8094,227 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     userCircle: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm0 3.5a3.3 3.3 0 1 1-3.3 3.3A3.3 3.3 0 0 1 12 5.5Zm0 14a7.6 7.6 0 0 1-5.8-2.7c.1-1.9 3.9-3 5.8-3s5.7 1.1 5.8 3A7.6 7.6 0 0 1 12 19.5Z"/></svg>',
                     eraser: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>',
                     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>',
+                    script: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>',
                 };
 
+                const TM_SCRIPT_BINDINGS_KEY = 'themeManager_scriptBindings';
+                const TM_SCRIPT_AUTO_OFF_KEY = 'themeManager_scriptAutoDisableOthers';
                 const TM_AVATAR_META_KEY = 'themeManager_avatarLibraryMeta';
+
+                // ===== 酒馆助手 (TavernHelper) 脚本绑定引擎 =====
+                function getThemeScriptBindings() {
+                    const obj = loadJSON(TM_SCRIPT_BINDINGS_KEY, {});
+                    return (obj && typeof obj === 'object' && !Array.isArray(obj)) ? obj : {};
+                }
+
+                function saveThemeScriptBindings(obj) {
+                    saveJSON(TM_SCRIPT_BINDINGS_KEY, obj || {});
+                }
+
+                function isScriptAutoDisableEnabled() {
+                    return loadJSON(TM_SCRIPT_AUTO_OFF_KEY, true) !== false;
+                }
+
+                function getTavernHelperScriptApi() {
+                    const th = window.TavernHelper;
+                    if (!th) return null;
+                    if (typeof th.getScriptTrees === 'function' && typeof th.updateScriptTreesWith === 'function') {
+                        return th;
+                    }
+                    return null;
+                }
+
+                function flattenGlobalScriptTrees(trees) {
+                    const result = [];
+                    if (!Array.isArray(trees)) return result;
+                    for (const node of trees) {
+                        if (!node || typeof node !== 'object') continue;
+                        if (node.type === 'script') {
+                            result.push({
+                                id: node.id || node.name,
+                                name: node.name || '未命名脚本',
+                                folderName: '',
+                                enabled: Boolean(node.enabled),
+                            });
+                        } else if (node.type === 'folder' && Array.isArray(node.scripts)) {
+                            const fName = node.name || '文件夹';
+                            for (const sc of node.scripts) {
+                                if (!sc || typeof sc !== 'object') continue;
+                                result.push({
+                                    id: sc.id || sc.name,
+                                    name: sc.name || '未命名脚本',
+                                    folderName: fName,
+                                    enabled: Boolean(node.enabled && sc.enabled),
+                                });
+                            }
+                        }
+                    }
+                    return result;
+                }
+
+                function syncBoundScriptsForTheme(activeThemeName) {
+                    const th = getTavernHelperScriptApi();
+                    if (!th || !activeThemeName) return;
+                    const bindings = getThemeScriptBindings();
+                    const allManagedIds = new Set();
+                    Object.values(bindings).forEach(arr => {
+                        if (Array.isArray(arr)) arr.forEach(id => { if (id) allManagedIds.add(id); });
+                    });
+                    if (allManagedIds.size === 0) return;
+
+                    const targetIds = new Set(Array.isArray(bindings[activeThemeName]) ? bindings[activeThemeName] : []);
+                    const autoDisableOthers = isScriptAutoDisableEnabled();
+
+                    try {
+                        let changedCount = 0;
+                        th.updateScriptTreesWith((trees) => {
+                            if (!Array.isArray(trees)) return trees;
+                            for (const node of trees) {
+                                if (!node || typeof node !== 'object') continue;
+                                if (node.type === 'script') {
+                                    const key = node.id || node.name;
+                                    if (targetIds.has(key)) {
+                                        if (!node.enabled) { node.enabled = true; changedCount++; }
+                                    } else if (autoDisableOthers && allManagedIds.has(key)) {
+                                        if (node.enabled) { node.enabled = false; changedCount++; }
+                                    }
+                                } else if (node.type === 'folder' && Array.isArray(node.scripts)) {
+                                    let folderNeedsEnable = false;
+                                    for (const sc of node.scripts) {
+                                        if (!sc || typeof sc !== 'object') continue;
+                                        const key = sc.id || sc.name;
+                                        if (targetIds.has(key)) {
+                                            folderNeedsEnable = true;
+                                            if (!sc.enabled) { sc.enabled = true; changedCount++; }
+                                        } else if (autoDisableOthers && allManagedIds.has(key)) {
+                                            if (sc.enabled) { sc.enabled = false; changedCount++; }
+                                        }
+                                    }
+                                    if (folderNeedsEnable && !node.enabled) {
+                                        node.enabled = true;
+                                        changedCount++;
+                                    }
+                                }
+                            }
+                            return trees;
+                        }, { type: 'global' });
+
+                        if (changedCount > 0) {
+                            const display = activeThemeName.replace(/\[.*?\]/g, '').trim() || activeThemeName;
+                            toastr.info(`已随「${display}」自动同步 ${changedCount} 项酒馆助手脚本状态`, '', { timeOut: 1800 });
+                        }
+                    } catch (err) {
+                        console.warn('[Theme Manager] 同步酒馆助手脚本失败:', err);
+                    }
+                }
+
+                function openScriptBindingSheet(themeName) {
+                    if (!themeName) return;
+                    const display = themeName.replace(/\[.*?\]/g, '').trim() || themeName;
+                    const th = getTavernHelperScriptApi();
+                    if (!th) {
+                        openFsSheet(
+                            '绑定酒馆助手脚本',
+                            display,
+                            `<div class="tm-fs-empty-hint" style="padding:18px 4px; line-height:1.6;">未检测到支持脚本接口的酒馆助手（JS-Slash-Runner）。请确认已安装并启用酒馆助手（v4.12.3 及以上版本），然后刷新页面再试。</div>`
+                        );
+                        return;
+                    }
+
+                    let flatScripts = [];
+                    try {
+                        flatScripts = flattenGlobalScriptTrees(th.getScriptTrees({ type: 'global' }));
+                    } catch (err) {
+                        console.warn('[Theme Manager] 读取酒馆助手全局脚本失败:', err);
+                    }
+
+                    const bindings = getThemeScriptBindings();
+                    const selected = new Set(Array.isArray(bindings[themeName]) ? bindings[themeName] : []);
+                    const autoOff = isScriptAutoDisableEnabled();
+
+                    const renderListHtml = (query) => {
+                        const q = (query || '').trim().toLowerCase();
+                        const list = q
+                            ? flatScripts.filter(s => s.name.toLowerCase().includes(q) || s.folderName.toLowerCase().includes(q))
+                            : flatScripts;
+                        if (list.length === 0) {
+                            return `<div class="tm-fs-empty-hint">${flatScripts.length === 0 ? '酒馆助手全局脚本库里还没有脚本。' : '没有匹配的脚本。'}</div>`;
+                        }
+                        return list.map(s => {
+                            const isChecked = selected.has(s.id);
+                            return `
+                                <button type="button" class="tm-fs-script-item ${isChecked ? 'is-checked' : ''}" data-sc-id="${escapeHtml(s.id)}">
+                                    <span class="tm-fs-script-box">${isChecked ? TM_SVG.check : ''}</span>
+                                    <span class="tm-fs-script-info">
+                                        <span class="tm-fs-script-name">${escapeHtml(s.name)}</span>
+                                        <span class="tm-fs-script-meta">${s.folderName ? `文件夹：${escapeHtml(s.folderName)} · ` : ''}${s.enabled ? '当前已开启' : '当前已关闭'}</span>
+                                    </span>
+                                </button>
+                            `;
+                        }).join('');
+                    };
+
+                    const bodyHtml = `
+                        <div class="tm-fs-script-top">
+                            <input type="search" id="tm-fs-script-search" class="tm-fs-search-input" placeholder="搜索全局脚本名..." autocomplete="off">
+                            <label class="tm-fs-script-auto-row">
+                                <input type="checkbox" id="tm-fs-script-auto-off" ${autoOff ? 'checked' : ''}>
+                                <span>切换到其他主题时，自动关闭其他主题绑定的脚本（未绑定脚本不受影响）</span>
+                            </label>
+                        </div>
+                        <div id="tm-fs-script-list" class="tm-fs-script-list">${renderListHtml('')}</div>
+                        <div class="tm-fs-script-footer">
+                            <button type="button" id="tm-fs-script-clear" class="tm-fs-chip-btn">清空绑定</button>
+                            <button type="button" id="tm-fs-script-save" class="tm-fs-primary-btn">保存并立即同步</button>
+                        </div>
+                    `;
+
+                    openFsSheet('绑定酒馆助手脚本', `主题：${display}`, bodyHtml, (sheet) => {
+                        const listEl = sheet.querySelector('#tm-fs-script-list');
+                        const searchEl = sheet.querySelector('#tm-fs-script-search');
+                        const autoOffEl = sheet.querySelector('#tm-fs-script-auto-off');
+
+                        searchEl?.addEventListener('input', () => {
+                            if (listEl) listEl.innerHTML = renderListHtml(searchEl.value);
+                        });
+
+                        sheet.addEventListener('click', (e) => {
+                            const item = e.target.closest('[data-sc-id]');
+                            if (item) {
+                                const id = item.dataset.scId;
+                                if (selected.has(id)) selected.delete(id);
+                                else selected.add(id);
+                                item.classList.toggle('is-checked', selected.has(id));
+                                const box = item.querySelector('.tm-fs-script-box');
+                                if (box) box.innerHTML = selected.has(id) ? TM_SVG.check : '';
+                                return;
+                            }
+                            if (e.target.closest('#tm-fs-script-clear')) {
+                                selected.clear();
+                                if (listEl) listEl.innerHTML = renderListHtml(searchEl?.value || '');
+                                return;
+                            }
+                            if (e.target.closest('#tm-fs-script-save')) {
+                                const nextBindings = getThemeScriptBindings();
+                                if (selected.size > 0) {
+                                    nextBindings[themeName] = Array.from(selected);
+                                } else {
+                                    delete nextBindings[themeName];
+                                }
+                                saveThemeScriptBindings(nextBindings);
+                                if (autoOffEl) {
+                                    saveJSON(TM_SCRIPT_AUTO_OFF_KEY, Boolean(autoOffEl.checked));
+                                }
+                                closeFsSheet();
+                                toastr.success(selected.size > 0 ? `已绑定 ${selected.size} 个酒馆助手脚本` : '已清空该主题的脚本绑定');
+                                if (getCurrentActiveThemeName() === themeName) {
+                                    syncBoundScriptsForTheme(themeName);
+                                }
+                                scheduleFsRender();
+                            }
+                        });
+                    });
+                }
                 const TM_AVATAR_OVERRIDES_KEY = 'themeManager_avatarOverrides';
                 const TM_AVATAR_TARGET_KEY = 'themeManager_avatarApplyTarget';
                 const TM_AVATAR_DB_NAME = 'ThemeManagerAvatarLibrary';
@@ -9198,6 +9422,14 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                                 <span class="tm-fs-act-ico">${TM_SVG.link}</span>
                                 <span>${boundBg ? `背景图：${escapeHtml(boundBg)}（更换/解绑）` : '绑定背景图'}</span>
                             </button>
+                            <button type="button" class="tm-fs-action-item" data-act="script">
+                                <span class="tm-fs-act-ico">${TM_SVG.script}</span>
+                                <span>绑定酒馆助手脚本</span>
+                                ${(() => {
+                                    const cnt = (getThemeScriptBindings()[themeName] || []).length;
+                                    return cnt > 0 ? `<span class="tm-fs-act-tag is-on">已绑 ${cnt} 个</span>` : '';
+                                })()}
+                            </button>
                             <button type="button" class="tm-fs-action-item" data-act="preview">
                                 <span class="tm-fs-act-ico">${TM_SVG.camera}</span>
                                 <span>${hasPreview ? '重新抓拍 / 更换预览图' : '抓拍 / 上传预览图'}</span>
@@ -9254,6 +9486,8 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                                 } else {
                                     startBackgroundBindingForTheme(themeName);
                                 }
+                            } else if (act === 'script') {
+                                openScriptBindingSheet(themeName);
                             } else if (act === 'preview') {
                                 await openThemePreviewDialog(themeName);
                                 invalidateFsThemePreview(themeName);
@@ -9313,7 +9547,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                             </button>
                         </div>
                     `;
-                    openFsSheet('工具与设置', '三改全局开关与数据管理', html, (sheet) => {
+                    openFsSheet('工具与设置', '全局开关与数据管理', html, (sheet) => {
                         sheet.addEventListener('click', async (e) => {
                             const btn = e.target.closest('[data-tool]');
                             if (!btn) return;
@@ -9742,6 +9976,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                                         ${item.tags.map(t => `<span class="tm-fs-mini-tag">${escapeHtml(t)}</span>`).join('')}
                                         ${isFav ? '<span class="tm-fs-mini-badge">已收藏</span>' : ''}
                                         ${hasBg ? '<span class="tm-fs-mini-badge">已绑背景</span>' : ''}
+                                        ${(getThemeScriptBindings()[item.value] || []).length > 0 ? '<span class="tm-fs-mini-badge">已绑脚本</span>' : ''}
                                     </div>
                                 </div>
                                 ${isActive && !fsState.batchMode ? `<span class="tm-fs-active-badge-inline">${TM_SVG.check}</span>` : ''}
@@ -10401,6 +10636,16 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                 };
                 window.__tmFsRefresh = () => {
                     scheduleFsRender();
+                };
+                window.__tmSyncScriptsForTheme = syncBoundScriptsForTheme;
+                window.__tmMigrateScriptBinding = (oldName, newName) => {
+                    if (!oldName || !newName || oldName === newName) return;
+                    const bindings = getThemeScriptBindings();
+                    if (bindings[oldName]) {
+                        bindings[newName] = bindings[oldName];
+                        delete bindings[oldName];
+                        saveThemeScriptBindings(bindings);
+                    }
                 };
 
             } catch (error) {
