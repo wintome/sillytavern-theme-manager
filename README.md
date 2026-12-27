@@ -1,6 +1,6 @@
 # 美化管理器（小Y四改版）
 
-专为 SillyTavern（及手机端 TauriTavern / iOS）打磨的全屏三列卡片画廊式美化与头像管理扩展。从聊天框左下角扩展菜单一键打开，界面配色实时跟随当前酒馆主题，支持绑定酒馆助手全局脚本自动联动开关、内置头像库管理与流畅的移动端交互体验。
+专为 SillyTavern打磨的全屏三列卡片画廊式美化与头像管理扩展。从聊天框左下角扩展菜单一键打开，界面配色实时跟随当前酒馆主题，支持绑定酒馆助手全局脚本自动联动开关、内置头像库管理与流畅的移动端交互体验。
 
 ## 扩展安装地址
 
@@ -15,12 +15,11 @@ https://github.com/wintome/sillytavern-theme-manager
 
 ## 打开方式
 - 点击聊天框左下角扩展菜单 → **美化管理器**，即可以全屏三列卡片画廊打开。
-- 顶部「用户设置」保持酒馆原生主题下拉框，不再额外占用空间。
 
 ## 核心功能一览
 
-### 1. 全屏三列卡片画廊（iOS / 手机端深度优化）
-- **实时跟随酒馆主题配色**：界面底色、卡片、边框与强调色自动跟随当前酒馆主题，浅色、深色及自定义美化均清晰可读，并完整适配 iPhone 顶部刘海与底部安全区。
+### 1. 全屏三列卡片画廊
+- **实时跟随酒馆主题配色**：界面底色、卡片、边框与强调色自动跟随当前酒馆主题，浅色、深色及自定义美化均清晰可读。
 - **丝滑切换与双视图**：默认三列卡片画廊，支持一键切换紧凑列表视图，提供默认顺序、收藏优先与名称排序；内置预览图会话缓存、局部状态刷新与滑屏防误触，手机端滑动和切换更顺滑。
 - **自动预览图管理**：未用过的主题自动生成离线配色微缩图；使用过的主题在关闭画廊后自动静默抓拍并压缩保存，也支持在详情中手动重拍或上传替换。
 
@@ -50,7 +49,7 @@ https://github.com/wintome/sillytavern-theme-manager
 ## 致谢与声明
 本插件基于以下开源项目二次修改与整合，感谢原作者们的开源贡献：
 - 原作：[inkfoxxxx/sillytavern-theme-manager](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Finkfoxxxx%2Fsillytavern-theme-manager)
-- 前序二改：[dream-ice/sillytavern-theme-manager](https://github.com/dream-ice/sillytavern-theme-manager)
-- 前序改进：[T0Tear/sillytavern-theme-manager](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FT0Tear%2Fsillytavern-theme-manager)
+- 二改：[dream-ice/sillytavern-theme-manager](https://github.com/dream-ice/sillytavern-theme-manager)
+- 三改：[T0Tear/sillytavern-theme-manager](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FT0Tear%2Fsillytavern-theme-manager)
 
 本插件完全开源免费，仅供个人学习与交流使用，禁止一切商业化用途。
