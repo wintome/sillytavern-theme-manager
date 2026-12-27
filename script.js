@@ -10,7 +10,7 @@
 
         if (originalSelect && updateButton && saveAsButton && window.SillyTavern?.getContext && !document.querySelector('#theme-manager-panel')) {
             tmBootStarted = true;
-            console.log("美化管理器（小Y四改版） v1.3.4: 初始化...");
+            console.log("美化管理器（小Y四改版） v1.3.5: 初始化...");
             clearInterval(initInterval);
 
             try {
@@ -8174,7 +8174,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     return new Set();
                 }
 
-                function executeScriptSyncNow(activeThemeName) {
+                async function executeScriptSyncNow(activeThemeName) {
                     const th = getTavernHelperScriptApi();
                     if (!th || !activeThemeName) return;
                     const bindings = getThemeScriptBindings();
@@ -8187,71 +8187,89 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     const targetIds = resolveThemeScriptTargetSet(bindings, activeThemeName);
                     const autoDisableOthers = isScriptAutoDisableEnabled();
 
-                    try {
-                        // 1. 先轻量预检，确实有脚本需要开/关才调用 updateScriptTreesWith（避免无意义重载脚本导致卡顿！）
-                        const currentTrees = th.getScriptTrees({ type: 'global' });
-                        if (!Array.isArray(currentTrees)) return;
+                    const inspectDiff = (trees) => {
+                        let needEnable = 0;
+                        let needDisable = 0;
+                        const walk = (list) => {
+                            if (!Array.isArray(list)) return false;
+                            let anyTargetHere = false;
+                            for (const node of list) {
+                                if (!node || typeof node !== 'object') continue;
+                                if (node.type === 'script') {
+                                    const shouldEnable = matchScriptKeySet(node, targetIds);
+                                    const isManaged = matchScriptKeySet(node, allManagedIds);
+                                    if (shouldEnable) {
+                                        anyTargetHere = true;
+                                        if (!node.enabled) needEnable++;
+                                    } else if (autoDisableOthers && isManaged && node.enabled) {
+                                        needDisable++;
+                                    }
+                                } else if (node.type === 'folder' && Array.isArray(node.scripts)) {
+                                    const childNeedsFolder = walk(node.scripts);
+                                    if (childNeedsFolder) {
+                                        anyTargetHere = true;
+                                        if (!node.enabled) needEnable++;
+                                    }
+                                }
+                            }
+                            return anyTargetHere;
+                        };
+                        walk(trees);
+                        return { needEnable, needDisable };
+                    };
 
-                        let enabledCount = 0;
-                        let disabledCount = 0;
-
-                        const computeNextTrees = (trees, recordCounts) => trees.map(node => {
-                            if (!node || typeof node !== 'object') return node;
+                    const mutateTreesInPlace = (list) => {
+                        if (!Array.isArray(list)) return false;
+                        let anyTargetHere = false;
+                        for (const node of list) {
+                            if (!node || typeof node !== 'object') continue;
                             if (node.type === 'script') {
                                 const shouldEnable = matchScriptKeySet(node, targetIds);
                                 const isManaged = matchScriptKeySet(node, allManagedIds);
-                                if (shouldEnable && !node.enabled) {
-                                    if (recordCounts) enabledCount++;
-                                    return { ...node, enabled: true };
+                                if (shouldEnable) {
+                                    anyTargetHere = true;
+                                    node.enabled = true;
+                                } else if (autoDisableOthers && isManaged) {
+                                    node.enabled = false;
                                 }
-                                if (!shouldEnable && autoDisableOthers && isManaged && node.enabled) {
-                                    if (recordCounts) disabledCount++;
-                                    return { ...node, enabled: false };
+                            } else if (node.type === 'folder' && Array.isArray(node.scripts)) {
+                                const childNeedsFolder = mutateTreesInPlace(node.scripts);
+                                if (childNeedsFolder) {
+                                    anyTargetHere = true;
+                                    node.enabled = true;
                                 }
-                                return node;
                             }
-                            if (node.type === 'folder' && Array.isArray(node.scripts)) {
-                                let folderChanged = false;
-                                let folderNeedsEnable = false;
-                                const nextScripts = node.scripts.map(sc => {
-                                    if (!sc || typeof sc !== 'object') return sc;
-                                    const shouldEnable = matchScriptKeySet(sc, targetIds);
-                                    const isManaged = matchScriptKeySet(sc, allManagedIds);
-                                    if (shouldEnable) {
-                                        folderNeedsEnable = true;
-                                        if (!sc.enabled) {
-                                            folderChanged = true;
-                                            if (recordCounts) enabledCount++;
-                                            return { ...sc, enabled: true };
-                                        }
-                                    } else if (autoDisableOthers && isManaged && sc.enabled) {
-                                        folderChanged = true;
-                                        if (recordCounts) disabledCount++;
-                                        return { ...sc, enabled: false };
-                                    }
-                                    return sc;
-                                });
-                                if (folderNeedsEnable && !node.enabled) {
-                                    folderChanged = true;
-                                    return { ...node, enabled: true, scripts: nextScripts };
-                                }
-                                return folderChanged ? { ...node, scripts: nextScripts } : node;
-                            }
-                            return node;
-                        });
+                        }
+                        return anyTargetHere;
+                    };
 
-                        computeNextTrees(currentTrees, true);
-                        if (enabledCount === 0 && disabledCount === 0) return;
+                    try {
+                        // 1. 先轻量预检，确实有脚本需要开/关才调用更新接口
+                        const currentTrees = th.getScriptTrees({ type: 'global' });
+                        if (!Array.isArray(currentTrees)) return;
 
-                        // 2. 用不可变新对象更新，确保酒馆助手响应式状态准确生效
-                        th.updateScriptTreesWith((trees) => {
+                        const diffBefore = inspectDiff(currentTrees);
+                        if (diffBefore.needEnable === 0 && diffBefore.needDisable === 0) return;
+
+                        // 2. 按酒馆助手官方文档规范原地修改并返回 trees（支持异步 Promise）
+                        await Promise.resolve(th.updateScriptTreesWith((trees) => {
                             if (!Array.isArray(trees)) return trees;
-                            return computeNextTrees(trees, false);
-                        }, { type: 'global' });
+                            mutateTreesInPlace(trees);
+                            return trees;
+                        }, { type: 'global' }));
+
+                        // 3. 立即回读校验：若仍有脚本未按预期开/关，自动改用 replaceScriptTrees 强行覆写
+                        const afterTrees = th.getScriptTrees({ type: 'global' });
+                        const diffAfter = inspectDiff(afterTrees);
+                        if ((diffAfter.needEnable > 0 || diffAfter.needDisable > 0) && typeof th.replaceScriptTrees === 'function') {
+                            const cloned = JSON.parse(JSON.stringify(afterTrees));
+                            mutateTreesInPlace(cloned);
+                            await Promise.resolve(th.replaceScriptTrees(cloned, { type: 'global' }));
+                        }
 
                         const parts = [];
-                        if (enabledCount > 0) parts.push(`开启 ${enabledCount} 个`);
-                        if (disabledCount > 0) parts.push(`关闭 ${disabledCount} 个`);
+                        if (diffBefore.needEnable > 0) parts.push(`开启 ${diffBefore.needEnable} 个`);
+                        if (diffBefore.needDisable > 0) parts.push(`关闭 ${diffBefore.needDisable} 个`);
                         if (parts.length > 0) {
                             const display = activeThemeName.replace(/\[.*?\]/g, '').trim() || activeThemeName;
                             toastr.info(`「${display}」已自动${parts.join('、')}酒馆助手脚本`, '', { timeOut: 1800 });
@@ -10471,6 +10489,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                                 const matchedOpt = findSelectOptionByValue(originalSelect, themeName);
                                 if (matchedOpt) matchedOpt.selected = true;
                                 originalSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                                syncBoundScriptsForTheme(themeName);
                                 scheduleFsThemeColorSync(true);
 
                                 // 180ms 后校验酒馆原生是否真正加载了该主题的 CSS（处理重命名/移组/懒加载未刷新页面导致原生 themes[] 找不到主题的情况）
