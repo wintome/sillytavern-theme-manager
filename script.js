@@ -10,7 +10,7 @@
 
         if (originalSelect && updateButton && saveAsButton && window.SillyTavern?.getContext && !document.querySelector('#theme-manager-panel')) {
             tmBootStarted = true;
-            console.log("美化管理器（小Y四改版） v1.3.0: 初始化...");
+            console.log("美化管理器（小Y四改版） v1.3.2: 初始化...");
             clearInterval(initInterval);
 
             try {
@@ -8152,7 +8152,29 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     return result;
                 }
 
-                function syncBoundScriptsForTheme(activeThemeName) {
+                let scriptSyncDebounceTimer = null;
+
+                function matchScriptKeySet(node, keySet) {
+                    if (!node || !keySet || keySet.size === 0) return false;
+                    if (node.id && keySet.has(node.id)) return true;
+                    if (node.name && keySet.has(node.name)) return true;
+                    return false;
+                }
+
+                function resolveThemeScriptTargetSet(bindings, activeThemeName) {
+                    if (Array.isArray(bindings[activeThemeName])) {
+                        return new Set(bindings[activeThemeName].filter(Boolean));
+                    }
+                    const base = stripThemeTagsBase(activeThemeName);
+                    for (const [k, arr] of Object.entries(bindings)) {
+                        if (Array.isArray(arr) && stripThemeTagsBase(k) === base) {
+                            return new Set(arr.filter(Boolean));
+                        }
+                    }
+                    return new Set();
+                }
+
+                function executeScriptSyncNow(activeThemeName) {
                     const th = getTavernHelperScriptApi();
                     if (!th || !activeThemeName) return;
                     const bindings = getThemeScriptBindings();
@@ -8162,50 +8184,99 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     });
                     if (allManagedIds.size === 0) return;
 
-                    const targetIds = new Set(Array.isArray(bindings[activeThemeName]) ? bindings[activeThemeName] : []);
+                    const targetIds = resolveThemeScriptTargetSet(bindings, activeThemeName);
                     const autoDisableOthers = isScriptAutoDisableEnabled();
 
                     try {
-                        let changedCount = 0;
+                        // 1. 先轻量预检，确实有脚本需要开/关才调用 updateScriptTreesWith（避免无意义重载脚本导致卡顿！）
+                        const currentTrees = th.getScriptTrees({ type: 'global' });
+                        if (!Array.isArray(currentTrees)) return;
+
+                        let enabledCount = 0;
+                        let disabledCount = 0;
+
+                        const computeNextTrees = (trees, recordCounts) => trees.map(node => {
+                            if (!node || typeof node !== 'object') return node;
+                            if (node.type === 'script') {
+                                const shouldEnable = matchScriptKeySet(node, targetIds);
+                                const isManaged = matchScriptKeySet(node, allManagedIds);
+                                if (shouldEnable && !node.enabled) {
+                                    if (recordCounts) enabledCount++;
+                                    return { ...node, enabled: true };
+                                }
+                                if (!shouldEnable && autoDisableOthers && isManaged && node.enabled) {
+                                    if (recordCounts) disabledCount++;
+                                    return { ...node, enabled: false };
+                                }
+                                return node;
+                            }
+                            if (node.type === 'folder' && Array.isArray(node.scripts)) {
+                                let folderChanged = false;
+                                let folderNeedsEnable = false;
+                                const nextScripts = node.scripts.map(sc => {
+                                    if (!sc || typeof sc !== 'object') return sc;
+                                    const shouldEnable = matchScriptKeySet(sc, targetIds);
+                                    const isManaged = matchScriptKeySet(sc, allManagedIds);
+                                    if (shouldEnable) {
+                                        folderNeedsEnable = true;
+                                        if (!sc.enabled) {
+                                            folderChanged = true;
+                                            if (recordCounts) enabledCount++;
+                                            return { ...sc, enabled: true };
+                                        }
+                                    } else if (autoDisableOthers && isManaged && sc.enabled) {
+                                        folderChanged = true;
+                                        if (recordCounts) disabledCount++;
+                                        return { ...sc, enabled: false };
+                                    }
+                                    return sc;
+                                });
+                                if (folderNeedsEnable && !node.enabled) {
+                                    folderChanged = true;
+                                    return { ...node, enabled: true, scripts: nextScripts };
+                                }
+                                return folderChanged ? { ...node, scripts: nextScripts } : node;
+                            }
+                            return node;
+                        });
+
+                        computeNextTrees(currentTrees, true);
+                        if (enabledCount === 0 && disabledCount === 0) return;
+
+                        // 2. 用不可变新对象更新，确保酒馆助手响应式状态准确生效
                         th.updateScriptTreesWith((trees) => {
                             if (!Array.isArray(trees)) return trees;
-                            for (const node of trees) {
-                                if (!node || typeof node !== 'object') continue;
-                                if (node.type === 'script') {
-                                    const key = node.id || node.name;
-                                    if (targetIds.has(key)) {
-                                        if (!node.enabled) { node.enabled = true; changedCount++; }
-                                    } else if (autoDisableOthers && allManagedIds.has(key)) {
-                                        if (node.enabled) { node.enabled = false; changedCount++; }
-                                    }
-                                } else if (node.type === 'folder' && Array.isArray(node.scripts)) {
-                                    let folderNeedsEnable = false;
-                                    for (const sc of node.scripts) {
-                                        if (!sc || typeof sc !== 'object') continue;
-                                        const key = sc.id || sc.name;
-                                        if (targetIds.has(key)) {
-                                            folderNeedsEnable = true;
-                                            if (!sc.enabled) { sc.enabled = true; changedCount++; }
-                                        } else if (autoDisableOthers && allManagedIds.has(key)) {
-                                            if (sc.enabled) { sc.enabled = false; changedCount++; }
-                                        }
-                                    }
-                                    if (folderNeedsEnable && !node.enabled) {
-                                        node.enabled = true;
-                                        changedCount++;
-                                    }
-                                }
-                            }
-                            return trees;
+                            return computeNextTrees(trees, false);
                         }, { type: 'global' });
 
-                        if (changedCount > 0) {
+                        const parts = [];
+                        if (enabledCount > 0) parts.push(`开启 ${enabledCount} 个`);
+                        if (disabledCount > 0) parts.push(`关闭 ${disabledCount} 个`);
+                        if (parts.length > 0) {
                             const display = activeThemeName.replace(/\[.*?\]/g, '').trim() || activeThemeName;
-                            toastr.info(`已随「${display}」自动同步 ${changedCount} 项酒馆助手脚本状态`, '', { timeOut: 1800 });
+                            toastr.info(`「${display}」已自动${parts.join('、')}酒馆助手脚本`, '', { timeOut: 1800 });
                         }
                     } catch (err) {
                         console.warn('[Theme Manager] 同步酒馆助手脚本失败:', err);
                     }
+                }
+
+                function syncBoundScriptsForTheme(activeThemeName, { immediate = false } = {}) {
+                    if (scriptSyncDebounceTimer) {
+                        clearTimeout(scriptSyncDebounceTimer);
+                        scriptSyncDebounceTimer = null;
+                    }
+                    if (immediate) {
+                        executeScriptSyncNow(activeThemeName);
+                        return;
+                    }
+                    // 错开主题 CSS 解析高峰期并防抖，连点多套美化时不卡顿
+                    scriptSyncDebounceTimer = setTimeout(() => {
+                        scriptSyncDebounceTimer = null;
+                        if (getCurrentActiveThemeName() === activeThemeName) {
+                            executeScriptSyncNow(activeThemeName);
+                        }
+                    }, 220);
                 }
 
                 function openScriptBindingSheet(themeName) {
@@ -8308,7 +8379,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                                 closeFsSheet();
                                 toastr.success(selected.size > 0 ? `已绑定 ${selected.size} 个酒馆助手脚本` : '已清空该主题的脚本绑定');
                                 if (getCurrentActiveThemeName() === themeName) {
-                                    syncBoundScriptsForTheme(themeName);
+                                    syncBoundScriptsForTheme(themeName, { immediate: true });
                                 }
                                 scheduleFsRender();
                             }
@@ -9215,13 +9286,21 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     fsRoot.classList.toggle('tm-fs-dark', v.isDark);
                 }
 
+                function resetNodeListeners(el) {
+                    if (!el || !el.parentNode) return el;
+                    const fresh = el.cloneNode(false);
+                    el.parentNode.replaceChild(fresh, el);
+                    return fresh;
+                }
+
                 function closeFsPopover() {
                     if (!fsRoot) return;
                     fsState.popoverOpen = null;
                     const pop = fsRoot.querySelector('#tm-fs-popover');
                     if (pop) {
-                        pop.hidden = true;
-                        pop.innerHTML = '';
+                        const freshPop = resetNodeListeners(pop);
+                        freshPop.hidden = true;
+                        freshPop.innerHTML = '';
                     }
                 }
 
@@ -9232,7 +9311,10 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     if (backdrop) {
                         backdrop.hidden = true;
                         const sheet = backdrop.querySelector('#tm-fs-sheet');
-                        if (sheet) sheet.innerHTML = '';
+                        if (sheet) {
+                            const freshSheet = resetNodeListeners(sheet);
+                            freshSheet.innerHTML = '';
+                        }
                     }
                 }
 
@@ -9241,8 +9323,9 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     closeFsPopover();
                     fsState.sheetOpen = true;
                     const backdrop = fsRoot.querySelector('#tm-fs-sheet-backdrop');
-                    const sheet = fsRoot.querySelector('#tm-fs-sheet');
-                    if (!backdrop || !sheet) return;
+                    const oldSheet = fsRoot.querySelector('#tm-fs-sheet');
+                    if (!backdrop || !oldSheet) return;
+                    const sheet = resetNodeListeners(oldSheet);
                     sheet.innerHTML = `
                         <div class="tm-fs-sheet-handle"></div>
                         <div class="tm-fs-sheet-head">
@@ -9261,8 +9344,9 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
 
                 function openFsPopover(anchorEl, html, onBind) {
                     if (!fsRoot) return;
-                    const pop = fsRoot.querySelector('#tm-fs-popover');
-                    if (!pop) return;
+                    const oldPop = fsRoot.querySelector('#tm-fs-popover');
+                    if (!oldPop) return;
+                    const pop = resetNodeListeners(oldPop);
                     pop.innerHTML = html;
                     pop.hidden = false;
                     if (anchorEl) {
@@ -9310,6 +9394,11 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     if (themeBackgroundBindings[themeName]) {
                         delete themeBackgroundBindings[themeName];
                         saveJSON(THEME_BACKGROUND_BINDINGS_KEY, themeBackgroundBindings);
+                    }
+                    const scBindings = getThemeScriptBindings();
+                    if (Object.prototype.hasOwnProperty.call(scBindings, themeName)) {
+                        delete scBindings[themeName];
+                        saveThemeScriptBindings(scBindings);
                     }
                     if (isCurrentlyActive) {
                         const azureOption = findSelectOptionByValue(originalSelect, 'Azure');
@@ -10362,11 +10451,25 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                             return;
                         }
 
-                        await ensureNativeThemeFresh(themeName);
+                        if (originalSelect.value === themeName) return;
+                        // 先立即更新卡片边框、对勾和底栏名称，让点击反馈 0 延迟
+                        const prevActive = originalSelect.value;
                         originalSelect.value = themeName;
-                        originalSelect.dispatchEvent(new Event('change'));
                         updateFsActiveCardInPlace();
-                        scheduleFsThemeColorSync();
+                        requestAnimationFrame(async () => {
+                            try {
+                                await ensureNativeThemeFresh(themeName);
+                                originalSelect.value = themeName;
+                                originalSelect.dispatchEvent(new Event('change'));
+                                scheduleFsThemeColorSync();
+                            } catch (err) {
+                                console.warn('[Theme Manager] 切换主题失败:', err);
+                                if (prevActive) {
+                                    originalSelect.value = prevActive;
+                                    updateFsActiveCardInPlace();
+                                }
+                            }
+                        });
                     });
 
                     // 底栏：当前使用主题点击 -> 快捷操作抽屉
