@@ -48,8 +48,9 @@ https://github.com/wintome/sillytavern-theme-manager
 
 ## 致谢与声明
 本插件基于以下开源项目二次修改与整合，感谢原作者们的开源贡献：
-- 原作：[inkfoxxxx/sillytavern-theme-manager](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Finkfoxxxx%2Fsillytavern-theme-manager)
-- 二改：[dream-ice/sillytavern-theme-manager](https://github.com/dream-ice/sillytavern-theme-manager)
-- 三改：[T0Tear/sillytavern-theme-manager](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FT0Tear%2Fsillytavern-theme-manager)
+- 温水老师的美化管理器：[https://github.com/wenshui012/theme-mgr]
+- 我想死在春天里老师的美化管理器：[inkfoxxxx/sillytavern-theme-manager](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2Finkfoxxxx%2Fsillytavern-theme-manager)
+ - 二改：[dream-ice/sillytavern-theme-manager](https://github.com/dream-ice/sillytavern-theme-manager)
+ - 三改：[T0Tear/sillytavern-theme-manager](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FT0Tear%2Fsillytavern-theme-manager)
 
 本插件完全开源免费，仅供个人学习与交流使用，禁止一切商业化用途。
