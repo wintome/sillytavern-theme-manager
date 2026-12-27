@@ -2502,3 +2502,14 @@
     cursor: pointer;
     flex-shrink: 0;
 }
+
+/* iOS 60fps 滚动与合成层优化 */
+.tm-fs-body {
+    transform: translateZ(0);
+    will-change: scroll-position;
+}
+
+.tm-fs-card,
+.tm-fs-row {
+    contain: layout style paint;
+}

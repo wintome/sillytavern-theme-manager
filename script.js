@@ -10,7 +10,7 @@
 
         if (originalSelect && updateButton && saveAsButton && window.SillyTavern?.getContext && !document.querySelector('#theme-manager-panel')) {
             tmBootStarted = true;
-            console.log("美化管理器（小Y四改版） v1.2.1: 初始化...");
+            console.log("美化管理器（小Y四改版） v1.2.2: 初始化...");
             clearInterval(initInterval);
 
             try {
@@ -6011,6 +6011,12 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         }
                         gallerySortedCategories = sortedCategories;
 
+                        if (managerPanel && managerPanel.style.display === 'none') {
+                            updateCurrentThemeBar();
+                            if (typeof window.__tmFsRefresh === 'function') window.__tmFsRefresh();
+                            return;
+                        }
+
                         if (themeViewMode === 'gallery') {
                             await renderThemeGallery(allParsedThemes, sortedCategories);
                             contentWrapper.scrollTop = scrollTop;
@@ -6191,14 +6197,14 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         item.classList.toggle('active', item.dataset.value === currentValue);
                     });
                     updateCurrentThemeBar();
-                    if (typeof window.__tmFsRefresh === 'function') window.__tmFsRefresh();
+                    if (typeof window.__tmFsSyncActive === 'function') window.__tmFsSyncActive();
                 }
 
                 async function updatePreviewIndicatorsInPlace(themeName, newBlob) {
                     if (!themeName) return;
                     const hasPreview = Boolean(newBlob) || themesWithPreviewImage.has(themeName);
                     updateCurrentThemeBar();
-                    if (typeof window.__tmFsRefresh === 'function') window.__tmFsRefresh();
+                    if (typeof window.__tmFsInvalidatePreview === 'function') window.__tmFsInvalidatePreview(themeName);
 
                     classifySingleThemeColor(themeName, { force: true }).catch(() => {});
                     const matchingItems = Array.from(managerPanel.querySelectorAll('.theme-item'))
@@ -8672,31 +8678,94 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                 async function loadFsAvatarImg(mediaEl, avatarId, name, token) {
                     if (!mediaEl || mediaEl.dataset.loaded === '1') return;
                     mediaEl.dataset.loaded = '1';
-                    const blob = await getAvatarBlob(avatarId);
-                    if (token !== fsState.renderToken || !mediaEl.isConnected || !blob) return;
-                    const url = URL.createObjectURL(blob);
-                    fsState.previewUrls.push(url);
+                    let url = fsAvatarUrlCache.get(avatarId);
+                    if (!url) {
+                        const blob = await getAvatarBlob(avatarId);
+                        if (token !== fsState.renderToken || !mediaEl.isConnected || !blob) return;
+                        url = URL.createObjectURL(blob);
+                        fsAvatarUrlCache.set(avatarId, url);
+                    }
                     const img = document.createElement('img');
                     img.className = 'tm-fs-card-img';
                     img.src = url;
                     img.alt = name || '头像';
-                    img.loading = 'lazy';
+                    img.decoding = 'async';
                     mediaEl.innerHTML = '';
                     mediaEl.appendChild(img);
                 }
 
                 let fsRoot = null;
                 let fsRenderTimer = null;
+                const fsThemeUrlCache = new Map(); // themeName -> objectUrl (kept while overlay is open)
+                const fsAvatarUrlCache = new Map(); // avatarId -> objectUrl (kept while overlay is open)
+                let lastAppliedPaletteSig = '';
 
-                function revokeFsPreviewUrls() {
-                    while (fsState.previewUrls.length > 0) {
-                        const url = fsState.previewUrls.pop();
-                        try { URL.revokeObjectURL(url); } catch (_) {}
-                    }
+                function disconnectFsObserver() {
                     if (fsState.observer) {
                         try { fsState.observer.disconnect(); } catch (_) {}
                         fsState.observer = null;
                     }
+                }
+
+                function revokeFsPreviewUrls(clearCache = true) {
+                    disconnectFsObserver();
+                    if (!clearCache) return;
+                    for (const url of fsThemeUrlCache.values()) {
+                        try { URL.revokeObjectURL(url); } catch (_) {}
+                    }
+                    fsThemeUrlCache.clear();
+                    for (const url of fsAvatarUrlCache.values()) {
+                        try { URL.revokeObjectURL(url); } catch (_) {}
+                    }
+                    fsAvatarUrlCache.clear();
+                    while (fsState.previewUrls.length > 0) {
+                        const url = fsState.previewUrls.pop();
+                        try { URL.revokeObjectURL(url); } catch (_) {}
+                    }
+                }
+
+                function invalidateFsThemePreview(themeName) {
+                    if (!themeName) return;
+                    if (fsThemeUrlCache.has(themeName)) {
+                        try { URL.revokeObjectURL(fsThemeUrlCache.get(themeName)); } catch (_) {}
+                        fsThemeUrlCache.delete(themeName);
+                    }
+                }
+
+                function updateFsActiveCardInPlace() {
+                    if (!fsRoot || !fsState.isOpen || fsState.activeSection !== 'theme') return;
+                    const activeTheme = getCurrentActiveThemeName();
+                    fsRoot.querySelectorAll('.tm-fs-card, .tm-fs-row').forEach(el => {
+                        const isNowActive = el.dataset.value === activeTheme;
+                        const wasActive = el.classList.contains('is-active');
+                        if (isNowActive === wasActive) return;
+                        el.classList.toggle('is-active', isNowActive);
+                        if (el.classList.contains('tm-fs-card') && !fsState.batchMode) {
+                            const existingCheck = el.querySelector('.tm-fs-card-check');
+                            if (isNowActive && !existingCheck) {
+                                const badge = document.createElement('span');
+                                badge.className = 'tm-fs-card-check';
+                                badge.setAttribute('aria-label', '当前使用');
+                                badge.innerHTML = TM_SVG.check;
+                                el.appendChild(badge);
+                            } else if (!isNowActive && existingCheck) {
+                                existingCheck.remove();
+                            }
+                        } else if (el.classList.contains('tm-fs-row') && !fsState.batchMode) {
+                            const existingInline = el.querySelector('.tm-fs-active-badge-inline');
+                            if (isNowActive && !existingInline) {
+                                const badge = document.createElement('span');
+                                badge.className = 'tm-fs-active-badge-inline';
+                                badge.innerHTML = TM_SVG.check;
+                                const dotsBtn = el.querySelector('.tm-fs-dots-btn');
+                                if (dotsBtn) el.insertBefore(badge, dotsBtn);
+                                else el.appendChild(badge);
+                            } else if (!isNowActive && existingInline) {
+                                existingInline.remove();
+                            }
+                        }
+                    });
+                    updateFsFooterState();
                 }
 
                 function getFsParsedThemes() {
@@ -8898,7 +8967,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     fsThemeSyncTimers = [];
                     if (!fsState.isOpen) return;
                     applyFsThemeVars();
-                    for (const delay of [200, 500, 1000]) {
+                    for (const delay of [220, 620]) {
                         fsThemeSyncTimers.push(setTimeout(() => {
                             if (fsState.isOpen) applyFsThemeVars();
                         }, delay));
@@ -8908,6 +8977,9 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                 function applyFsThemeVars() {
                     if (!fsRoot) return;
                     const v = computeFsPaletteVars();
+                    const sig = `${v.surface}|${v.cardBg}|${v.barBg}|${v.textPrimary}|${v.accent}|${v.hairline}|${v.isDark}`;
+                    if (sig === lastAppliedPaletteSig) return;
+                    lastAppliedPaletteSig = sig;
                     fsRoot.style.setProperty('--tm-fs-surface', v.surface);
                     fsRoot.style.setProperty('--tm-fs-card', v.cardBg);
                     fsRoot.style.setProperty('--tm-fs-bar', v.barBg);
@@ -9184,6 +9256,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                                 }
                             } else if (act === 'preview') {
                                 await openThemePreviewDialog(themeName);
+                                invalidateFsThemePreview(themeName);
                                 scheduleFsRender();
                             } else if (act === 'move') {
                                 await openMoveThemesToCategoryDialog([themeName]);
@@ -9439,16 +9512,21 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     if (!mediaEl || mediaEl.dataset.loaded === '1') return;
                     mediaEl.dataset.loaded = '1';
                     try {
-                        const blob = await getThemePreviewImage(themeName);
-                        if (token !== fsState.renderToken || !mediaEl.isConnected) return;
-                        if (blob) {
-                            const url = URL.createObjectURL(blob);
-                            fsState.previewUrls.push(url);
+                        let cachedUrl = fsThemeUrlCache.get(themeName);
+                        if (!cachedUrl) {
+                            const blob = await getThemePreviewImage(themeName);
+                            if (token !== fsState.renderToken || !mediaEl.isConnected) return;
+                            if (blob) {
+                                cachedUrl = URL.createObjectURL(blob);
+                                fsThemeUrlCache.set(themeName, cachedUrl);
+                            }
+                        }
+                        if (cachedUrl) {
                             const img = document.createElement('img');
                             img.className = 'tm-fs-card-img';
-                            img.src = url;
+                            img.src = cachedUrl;
                             img.alt = displayName;
-                            img.loading = 'lazy';
+                            img.decoding = 'async';
                             mediaEl.innerHTML = '';
                             mediaEl.appendChild(img);
                             return;
@@ -9591,7 +9669,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     if (!fsRoot || !fsState.isOpen) return;
                     applyFsThemeVars();
                     const token = ++fsState.renderToken;
-                    revokeFsPreviewUrls();
+                    disconnectFsObserver();
 
                     if (fsState.activeSection === 'avatar') {
                         renderAvatarSection(token);
@@ -10052,10 +10130,8 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         await ensureNativeThemeFresh(themeName);
                         originalSelect.value = themeName;
                         originalSelect.dispatchEvent(new Event('change'));
+                        updateFsActiveCardInPlace();
                         scheduleFsThemeColorSync();
-                        setTimeout(() => {
-                            renderFullscreenManager();
-                        }, 160);
                     });
 
                     // 底栏：当前使用主题点击 -> 快捷操作抽屉
@@ -10103,10 +10179,8 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         setTimeout(async () => {
                             if (randomLastClickAt !== now) return;
                             await applyRandomTheme();
+                            updateFsActiveCardInPlace();
                             scheduleFsThemeColorSync();
-                            setTimeout(() => {
-                                renderFullscreenManager();
-                            }, 180);
                         }, 260);
                     });
 
@@ -10226,13 +10300,15 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     const root = mountFullscreenRoot();
                     fsState.isOpen = true;
                     fsState.visibleLimit = TM_FS_PAGE_STEP;
+                    lastAppliedPaletteSig = '';
                     root.hidden = false;
-                    scheduleFsThemeColorSync();
+                    applyFsThemeVars();
                     renderFullscreenManager();
-                    try {
-                        await ensureThemeListInitialized();
-                    } catch (_) {}
-                    renderFullscreenManager();
+                    if (!hasInitializedThemeList) {
+                        ensureThemeListInitialized().then(() => {
+                            if (fsState.isOpen) renderFullscreenManager();
+                        }).catch(() => {});
+                    }
                 }
 
                 function closeFullscreenManager() {
@@ -10302,24 +10378,28 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     }).observe(extMenuHost, { childList: true });
                 }
 
-                // 监听酒馆主题 CSS 变量与自定义样式表变动，实时同步配色
+                // 仅监听自定义样式表 #custom-style 实质变化，避免高频 style/class 抖动引发 iOS 卡顿
                 if (typeof MutationObserver === 'function') {
-                    const themeStyleObserver = new MutationObserver(() => {
-                        if (fsState.isOpen) scheduleFsThemeColorSync();
-                    });
-                    themeStyleObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
-                    themeStyleObserver.observe(document.body, { attributes: true, attributeFilter: ['style', 'class'] });
                     const customStyleEl = document.getElementById('custom-style');
                     if (customStyleEl) {
-                        themeStyleObserver.observe(customStyleEl, { childList: true, characterData: true, subtree: true });
+                        new MutationObserver(() => {
+                            if (fsState.isOpen) scheduleFsThemeColorSync();
+                        }).observe(customStyleEl, { childList: true, characterData: true, subtree: true });
                     }
                 }
 
-                // 暴露调试与外部触发钩子
+                // 暴露调试与外部触发钩子（区分轻量激活态同步与全量列表刷新）
                 window.__tmFsOpen = openFullscreenManager;
                 window.__tmFsClose = closeFullscreenManager;
-                window.__tmFsRefresh = () => {
+                window.__tmFsSyncActive = () => {
+                    updateFsActiveCardInPlace();
                     scheduleFsThemeColorSync();
+                };
+                window.__tmFsInvalidatePreview = (themeName) => {
+                    invalidateFsThemePreview(themeName);
+                    scheduleFsRender();
+                };
+                window.__tmFsRefresh = () => {
                     scheduleFsRender();
                 };
 
