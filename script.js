@@ -10,7 +10,7 @@
 
         if (originalSelect && updateButton && saveAsButton && window.SillyTavern?.getContext && !document.querySelector('#theme-manager-panel')) {
             tmBootStarted = true;
-            console.log("美化管理器（小Y四改版） v1.3.3: 初始化...");
+            console.log("美化管理器（小Y四改版） v1.3.4: 初始化...");
             clearInterval(initInterval);
 
             try {
@@ -9027,9 +9027,9 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     }
                 }
 
-                function updateFsActiveCardInPlace() {
+                function updateFsActiveCardInPlace(overrideActiveName) {
                     if (!fsRoot || !fsState.isOpen || fsState.activeSection !== 'theme') return;
-                    const activeTheme = getCurrentActiveThemeName();
+                    const activeTheme = overrideActiveName || getCurrentActiveThemeName();
                     fsRoot.querySelectorAll('.tm-fs-card, .tm-fs-row').forEach(el => {
                         const isNowActive = el.dataset.value === activeTheme;
                         const wasActive = el.classList.contains('is-active');
@@ -10453,16 +10453,59 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         }
 
                         if (originalSelect.value === themeName) return;
-                        // 先立即更新卡片边框、对勾和底栏名称，让点击反馈 0 延迟
                         const prevActive = originalSelect.value;
-                        originalSelect.value = themeName;
-                        updateFsActiveCardInPlace();
+                        // 先立即更新卡片边框与对勾（不提前改 originalSelect.value，避免干扰原生 change 检测）
+                        updateFsActiveCardInPlace(themeName);
+                        const curTextEl = fsRoot.querySelector('#tm-fs-current-name');
+                        if (curTextEl) {
+                            curTextEl.textContent = themeName.replace(/\[.*?\]/g, '').trim() || themeName;
+                        }
                         requestAnimationFrame(async () => {
                             try {
+                                // 若有刚重命名/移组的后台同步尚未落盘，先等其写入 sessionLiveThemes
+                                if (pendingServerSyncJobs > 0 && bgServerRenameChain) {
+                                    try { await bgServerRenameChain; } catch (_) {}
+                                }
                                 await ensureNativeThemeFresh(themeName);
                                 originalSelect.value = themeName;
+                                const matchedOpt = findSelectOptionByValue(originalSelect, themeName);
+                                if (matchedOpt) matchedOpt.selected = true;
                                 originalSelect.dispatchEvent(new Event('change', { bubbles: true }));
                                 scheduleFsThemeColorSync(true);
+
+                                // 180ms 后校验酒馆原生是否真正加载了该主题的 CSS（处理重命名/移组/懒加载未刷新页面导致原生 themes[] 找不到主题的情况）
+                                setTimeout(async () => {
+                                    if (originalSelect.value !== themeName) return;
+                                    try {
+                                        if (sessionLiveThemes.has(themeName)) {
+                                            await applySessionLiveThemeToTavern(themeName);
+                                            scheduleFsThemeColorSync(true);
+                                            return;
+                                        }
+                                        const nativeThemeNow = powerUserSettings && typeof powerUserSettings === 'object'
+                                            ? powerUserSettings.theme
+                                            : '';
+                                        if (nativeThemeNow !== themeName) {
+                                            let fullObj = ephemeralServerThemesMap.get(themeName) || null;
+                                            if (!fullObj && typeof window.baibaokuHydrateTheme === 'function') {
+                                                fullObj = await fetchFullThemeFromServer(themeName);
+                                                if (fullObj) window.baibaokuHydrateTheme(fullObj);
+                                            }
+                                            if (!fullObj) {
+                                                const map = await ensureEphemeralServerThemesLoaded();
+                                                fullObj = map.get(themeName) || null;
+                                            }
+                                            if (fullObj) {
+                                                fullObj = await resolveFullTheme(fullObj);
+                                                rememberSessionLiveTheme(themeName, fullObj);
+                                                await applySessionLiveThemeToTavern(themeName);
+                                                scheduleFsThemeColorSync(true);
+                                            }
+                                        }
+                                    } catch (fallbackErr) {
+                                        console.warn('[Theme Manager] 主题 CSS 兜底加载失败:', fallbackErr);
+                                    }
+                                }, 180);
                             } catch (err) {
                                 console.warn('[Theme Manager] 切换主题失败:', err);
                                 if (prevActive) {
