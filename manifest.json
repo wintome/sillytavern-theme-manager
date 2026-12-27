@@ -2,7 +2,7 @@
   "name": "Theme Manager",
   "display_name": "美化管理器（小Y四改版）",
   "author": "懒人三改",
-  "version": "1.3.5",
+  "version": "1.3.6",
   "description": "左下角扩展菜单全屏三列卡片画廊美化与头像管理器，完整保留自动抓拍、20KB压缩、6/12色智能分组、正文字号锁定、防透底、日夜切换、分组随机与角色/背景绑定，专为 iOS/手机端打磨。",
   "requires": [],
   "js": "script.js",

@@ -10,7 +10,7 @@
 
         if (originalSelect && updateButton && saveAsButton && window.SillyTavern?.getContext && !document.querySelector('#theme-manager-panel')) {
             tmBootStarted = true;
-            console.log("美化管理器（小Y四改版） v1.3.5: 初始化...");
+            console.log("美化管理器（小Y四改版） v1.3.6: 初始化...");
             clearInterval(initInterval);
 
             try {
@@ -8112,7 +8112,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                 }
 
                 function isScriptAutoDisableEnabled() {
-                    return loadJSON(TM_SCRIPT_AUTO_OFF_KEY, true) !== false;
+                    return true;
                 }
 
                 function getTavernHelperScriptApi() {
@@ -8185,11 +8185,11 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     if (allManagedIds.size === 0) return;
 
                     const targetIds = resolveThemeScriptTargetSet(bindings, activeThemeName);
-                    const autoDisableOthers = isScriptAutoDisableEnabled();
 
                     const inspectDiff = (trees) => {
-                        let needEnable = 0;
-                        let needDisable = 0;
+                        const enabledNames = [];
+                        const disabledNames = [];
+                        let folderEnableCount = 0;
                         const walk = (list) => {
                             if (!Array.isArray(list)) return false;
                             let anyTargetHere = false;
@@ -8200,22 +8200,22 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                                     const isManaged = matchScriptKeySet(node, allManagedIds);
                                     if (shouldEnable) {
                                         anyTargetHere = true;
-                                        if (!node.enabled) needEnable++;
-                                    } else if (autoDisableOthers && isManaged && node.enabled) {
-                                        needDisable++;
+                                        if (!node.enabled) enabledNames.push(node.name || node.id || '脚本');
+                                    } else if (isManaged && node.enabled) {
+                                        disabledNames.push(node.name || node.id || '脚本');
                                     }
                                 } else if (node.type === 'folder' && Array.isArray(node.scripts)) {
                                     const childNeedsFolder = walk(node.scripts);
                                     if (childNeedsFolder) {
                                         anyTargetHere = true;
-                                        if (!node.enabled) needEnable++;
+                                        if (!node.enabled) folderEnableCount++;
                                     }
                                 }
                             }
                             return anyTargetHere;
                         };
                         walk(trees);
-                        return { needEnable, needDisable };
+                        return { enabledNames, disabledNames, folderEnableCount };
                     };
 
                     const mutateTreesInPlace = (list) => {
@@ -8229,7 +8229,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                                 if (shouldEnable) {
                                     anyTargetHere = true;
                                     node.enabled = true;
-                                } else if (autoDisableOthers && isManaged) {
+                                } else if (isManaged) {
                                     node.enabled = false;
                                 }
                             } else if (node.type === 'folder' && Array.isArray(node.scripts)) {
@@ -8249,30 +8249,40 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                         if (!Array.isArray(currentTrees)) return;
 
                         const diffBefore = inspectDiff(currentTrees);
-                        if (diffBefore.needEnable === 0 && diffBefore.needDisable === 0) return;
+                        if (diffBefore.enabledNames.length === 0 && diffBefore.disabledNames.length === 0 && diffBefore.folderEnableCount === 0) {
+                            return;
+                        }
 
-                        // 2. 按酒馆助手官方文档规范原地修改并返回 trees（支持异步 Promise）
-                        await Promise.resolve(th.updateScriptTreesWith((trees) => {
-                            if (!Array.isArray(trees)) return trees;
-                            mutateTreesInPlace(trees);
-                            return trees;
-                        }, { type: 'global' }));
+                        // 2. 优先使用 replaceScriptTrees 传入全新深拷贝树，强制触发酒馆助手对开启与关闭双向的响应式重载/卸载
+                        const nextTrees = JSON.parse(JSON.stringify(currentTrees));
+                        mutateTreesInPlace(nextTrees);
+                        if (typeof th.replaceScriptTrees === 'function') {
+                            await Promise.resolve(th.replaceScriptTrees(nextTrees, { type: 'global' }));
+                        } else {
+                            await Promise.resolve(th.updateScriptTreesWith((trees) => {
+                                if (!Array.isArray(trees)) return trees;
+                                mutateTreesInPlace(trees);
+                                return trees;
+                            }, { type: 'global' }));
+                        }
 
-                        // 3. 立即回读校验：若仍有脚本未按预期开/关，自动改用 replaceScriptTrees 强行覆写
+                        // 3. 回读校验：若仍有脚本未按预期开/关，再用 updateScriptTreesWith 补一次
                         const afterTrees = th.getScriptTrees({ type: 'global' });
                         const diffAfter = inspectDiff(afterTrees);
-                        if ((diffAfter.needEnable > 0 || diffAfter.needDisable > 0) && typeof th.replaceScriptTrees === 'function') {
-                            const cloned = JSON.parse(JSON.stringify(afterTrees));
-                            mutateTreesInPlace(cloned);
-                            await Promise.resolve(th.replaceScriptTrees(cloned, { type: 'global' }));
+                        if (diffAfter.enabledNames.length > 0 || diffAfter.disabledNames.length > 0 || diffAfter.folderEnableCount > 0) {
+                            await Promise.resolve(th.updateScriptTreesWith((trees) => {
+                                if (!Array.isArray(trees)) return trees;
+                                mutateTreesInPlace(trees);
+                                return trees;
+                            }, { type: 'global' }));
                         }
 
                         const parts = [];
-                        if (diffBefore.needEnable > 0) parts.push(`开启 ${diffBefore.needEnable} 个`);
-                        if (diffBefore.needDisable > 0) parts.push(`关闭 ${diffBefore.needDisable} 个`);
+                        if (diffBefore.enabledNames.length > 0) parts.push(`开启：${diffBefore.enabledNames.join('、')}`);
+                        if (diffBefore.disabledNames.length > 0) parts.push(`关闭：${diffBefore.disabledNames.join('、')}`);
                         if (parts.length > 0) {
                             const display = activeThemeName.replace(/\[.*?\]/g, '').trim() || activeThemeName;
-                            toastr.info(`「${display}」已自动${parts.join('、')}酒馆助手脚本`, '', { timeOut: 1800 });
+                            toastr.info(`「${display}」脚本联动 → ${parts.join('；')}`, '', { timeOut: 2200 });
                         }
                     } catch (err) {
                         console.warn('[Theme Manager] 同步酒馆助手脚本失败:', err);
@@ -8346,10 +8356,9 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     const bodyHtml = `
                         <div class="tm-fs-script-top">
                             <input type="search" id="tm-fs-script-search" class="tm-fs-search-input" placeholder="搜索全局脚本名..." autocomplete="off">
-                            <label class="tm-fs-script-auto-row">
-                                <input type="checkbox" id="tm-fs-script-auto-off" ${autoOff ? 'checked' : ''}>
-                                <span>切换到其他主题时，自动关闭其他主题绑定的脚本（未绑定脚本不受影响）</span>
-                            </label>
+                            <div class="tm-fs-script-auto-row" style="cursor:default;">
+                                <span>联动规则：切到此主题时自动开启所选脚本，切到其他主题时自动关闭（未绑定任何主题的脚本不受影响）</span>
+                            </div>
                         </div>
                         <div id="tm-fs-script-list" class="tm-fs-script-list">${renderListHtml('')}</div>
                         <div class="tm-fs-script-footer">
