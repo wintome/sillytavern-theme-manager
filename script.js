@@ -10,7 +10,7 @@
 
         if (originalSelect && updateButton && saveAsButton && window.SillyTavern?.getContext && !document.querySelector('#theme-manager-panel')) {
             tmBootStarted = true;
-            console.log("美化管理器（小Y四改版） v1.3.2: 初始化...");
+            console.log("美化管理器（小Y四改版） v1.3.3: 初始化...");
             clearInterval(initInterval);
 
             try {
@@ -9257,12 +9257,13 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                 }
 
                 let fsThemeSyncTimers = [];
-                function scheduleFsThemeColorSync() {
+                function scheduleFsThemeColorSync(forceReset = false) {
                     fsThemeSyncTimers.forEach(t => clearTimeout(t));
                     fsThemeSyncTimers = [];
                     if (!fsState.isOpen) return;
+                    if (forceReset) lastAppliedPaletteSig = '';
                     applyFsThemeVars();
-                    for (const delay of [220, 620]) {
+                    for (const delay of [80, 260, 650, 1200]) {
                         fsThemeSyncTimers.push(setTimeout(() => {
                             if (fsState.isOpen) applyFsThemeVars();
                         }, delay));
@@ -10460,8 +10461,8 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                             try {
                                 await ensureNativeThemeFresh(themeName);
                                 originalSelect.value = themeName;
-                                originalSelect.dispatchEvent(new Event('change'));
-                                scheduleFsThemeColorSync();
+                                originalSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                                scheduleFsThemeColorSync(true);
                             } catch (err) {
                                 console.warn('[Theme Manager] 切换主题失败:', err);
                                 if (prevActive) {
@@ -10716,12 +10717,23 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                     }).observe(extMenuHost, { childList: true });
                 }
 
-                // 仅监听自定义样式表 #custom-style 实质变化，避免高频 style/class 抖动引发 iOS 卡顿
+                // 监听 :root 主题 CSS 变量与 #custom-style 变化（仅画廊打开时生效，120ms 防抖不卡顿）
                 if (typeof MutationObserver === 'function') {
+                    let rootStyleSyncTimer = null;
+                    const onThemeStyleMutated = () => {
+                        if (!fsState.isOpen) return;
+                        if (rootStyleSyncTimer) clearTimeout(rootStyleSyncTimer);
+                        rootStyleSyncTimer = setTimeout(() => {
+                            rootStyleSyncTimer = null;
+                            if (fsState.isOpen) applyFsThemeVars();
+                        }, 120);
+                    };
+                    const rootVarObserver = new MutationObserver(onThemeStyleMutated);
+                    rootVarObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
                     const customStyleEl = document.getElementById('custom-style');
                     if (customStyleEl) {
                         new MutationObserver(() => {
-                            if (fsState.isOpen) scheduleFsThemeColorSync();
+                            if (fsState.isOpen) scheduleFsThemeColorSync(true);
                         }).observe(customStyleEl, { childList: true, characterData: true, subtree: true });
                     }
                 }
@@ -10731,7 +10743,7 @@ html[data-tm-chat-font-lock="1"] body #chat .mes .mes_text span:not([class*="fa-
                 window.__tmFsClose = closeFullscreenManager;
                 window.__tmFsSyncActive = () => {
                     updateFsActiveCardInPlace();
-                    scheduleFsThemeColorSync();
+                    scheduleFsThemeColorSync(true);
                 };
                 window.__tmFsInvalidatePreview = (themeName) => {
                     invalidateFsThemePreview(themeName);
